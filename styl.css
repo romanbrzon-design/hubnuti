@@ -1,0 +1,133 @@
+:root {
+  color-scheme: light;
+  --poz: #f2f5f0; --karta: #ffffff; --ink: #18211b; --ink2: #5b675f; --linka: #dfe5dd; --jemna: #eaf0e8;
+  --hl: #1d7446; --na-hl: #ffffff; --hl-jemna: #e0efe4;
+  --rada1: #257de0; --rada2: #f47230; --rada3: #00b894;
+  --pozor: #8a5300; --pozor-poz: #fdf0d8; --ne: #b3261e; --ne-poz: #fbe5e3;
+  --r: 18px;
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --poz: #111613; --karta: #1b221d; --ink: #edf2ed; --ink2: #a3afa6; --linka: #2f3932; --jemna: #252e28;
+    --hl: #58c98a; --na-hl: #0c2416; --hl-jemna: #1f3829;
+    --rada1: #338ced; --rada2: #e76624; --rada3: #00a888;
+    --pozor: #f4c069; --pozor-poz: #3a2d14; --ne: #ff9d94; --ne-poz: #42201d;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--poz); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+main { max-width: 620px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 14px calc(170px + env(safe-area-inset-bottom)); }
+h1 { font-size: 1.5rem; line-height: 1.2; margin: 6px 0 10px; letter-spacing: -.01em; }
+h2 { font-size: 1.05rem; margin: 0; }
+p { margin: 0 0 10px; }
+small, .ink2 { color: var(--ink2); }
+small { font-size: .85rem; }
+.cisla { font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; }
+:focus-visible { outline: 3px solid var(--rada1); outline-offset: 2px; }
+
+.karta { background: var(--karta); border-radius: var(--r); padding: 16px; margin: 0 0 12px; }
+.radek { display: flex; align-items: center; gap: 10px; }
+.mezi { justify-content: space-between; }
+.roste { flex: 1; min-width: 0; }
+.tl { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 18px; border-radius: 14px; font-weight: 600; background: var(--jemna); text-align: center; }
+.tl.hlavni { background: var(--hl); color: var(--na-hl); }
+.tl.siroke { width: 100%; }
+.tl.nebezpeci { color: var(--ne); }
+.tl:disabled { opacity: .5; }
+.odkaz { color: var(--hl); font-weight: 600; min-height: 44px; padding: 0 6px; }
+.kulate { width: 44px; height: 44px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--jemna); font-size: 1.3rem; line-height: 1; flex: none; }
+.kulate svg, nav svg, .pridat svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Dnes */
+.datum { text-align: center; font-weight: 600; }
+.zbyva { font-size: 3.1rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; }
+.zbyva.pres { color: var(--ne); }
+.pruh { height: 12px; border-radius: 6px; background: var(--jemna); overflow: hidden; margin: 12px 0 8px; }
+.pruh i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--hl); }
+.pruh.pres i { background: var(--ne); }
+.makra { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+.makra .pruh { height: 7px; margin: 5px 0 4px; }
+.makra b { font-size: 1.1rem; }
+.makra .nazev { font-size: .85rem; color: var(--ink2); }
+.meze { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin-top: 10px; font-size: .92rem; }
+.meze div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--linka); padding: 5px 0; }
+details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--hl); font-weight: 600; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after { content: "›"; margin-left: 8px; transform: rotate(90deg); font-size: 1.2rem; }
+details[open] > summary::after { transform: rotate(-90deg); }
+
+.rada { border-radius: 12px; padding: 10px 12px; margin: 8px 0 0; background: var(--jemna); }
+.rada.pozor { background: var(--pozor-poz); color: var(--pozor); }
+.rada.ne { background: var(--ne-poz); color: var(--ne); }
+.rada.ano { background: var(--hl-jemna); color: var(--hl); }
+.rada b { font-weight: 650; }
+
+.polozka { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--linka); }
+.karta > .polozka:first-child { border-top: 0; }
+.polozka .kc { font-weight: 600; white-space: nowrap; }
+.polozka .n { overflow-wrap: anywhere; line-height: 1.3; }
+.polozka small { display: block; }
+.chod { padding: 12px 16px; }
+.chod .hlava { min-height: 44px; }
+
+.pridat { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); width: min(592px, calc(100% - 28px)); display: flex; gap: 8px; }
+.pridat .tl { box-shadow: 0 4px 16px rgb(0 0 0 / .2); }
+nav { position: fixed; z-index: 6; inset: auto 0 0; background: var(--karta); border-top: 1px solid var(--linka); display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); }
+nav button { flex: 1; max-width: 155px; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .8rem; color: var(--ink2); }
+nav button[aria-current=page] { color: var(--hl); font-weight: 700; }
+
+/* Vysouvací list přes celou obrazovku */
+#list { position: fixed; z-index: 10; inset: 0; background: var(--poz); overflow-y: auto; overscroll-behavior: contain; }
+#list > .obsah { max-width: 620px; margin: 0 auto; padding: 0 14px calc(30px + env(safe-area-inset-bottom)); }
+#list .zahlavi { position: sticky; top: 0; z-index: 2; background: var(--poz); padding: max(10px, env(safe-area-inset-top)) 0 8px; display: flex; align-items: center; gap: 10px; }
+#list .zahlavi h1 { margin: 0; font-size: 1.2rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* Formuláře */
+label.pole { display: block; margin: 12px 0; font-weight: 600; }
+label.pole > small { font-weight: 400; display: block; }
+input:not([type=checkbox], [type=radio], [type=file]), select, textarea { width: 100%; min-height: 50px; margin-top: 5px; padding: 10px 13px; border: 1.5px solid var(--linka); border-radius: 13px; background: var(--karta); font-weight: 400; font-size: 1.05rem; }
+.karta input:not([type=checkbox], [type=radio], [type=file]), .karta select, .karta textarea { background: var(--poz); }
+.dva { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: end; }
+.tri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 10px; align-items: end; }
+.volby { display: grid; gap: 8px; margin: 8px 0; }
+.volby.vedle { grid-template-columns: 1fr 1fr; }
+.volby label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--linka); border-radius: 13px; cursor: pointer; }
+.volby label:has(:checked) { border-color: var(--hl); background: var(--hl-jemna); }
+.volby input, .zaskrt input { width: 20px; height: 20px; accent-color: var(--hl); flex: none; }
+.volby small { display: block; }
+.zaskrt { display: flex; gap: 12px; align-items: center; min-height: 48px; }
+.cipy { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.cip { min-height: 44px; padding: 8px 14px; border-radius: 22px; background: var(--jemna); font-size: .95rem; }
+.cip[aria-pressed=true] { background: var(--hl); color: var(--na-hl); font-weight: 600; }
+.nastroje { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.nastroje button { min-height: 66px; border-radius: 14px; background: var(--karta); font-size: .82rem; font-weight: 600; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.nastroje svg { width: 24px; height: 24px; fill: none; stroke: var(--hl); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chyba { color: var(--ne); font-weight: 600; margin: 8px 0; }
+.mnozstvi { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+.mnozstvi input { text-align: center; font-size: 1.4rem !important; font-weight: 700 !important; margin: 0 !important; }
+.fotka { width: 100%; max-height: 300px; object-fit: cover; border-radius: var(--r); display: block; }
+video { width: 100%; border-radius: var(--r); background: #000; aspect-ratio: 4/3; object-fit: cover; }
+
+/* Grafy */
+.graf { position: relative; touch-action: pan-y; }
+.graf svg { display: block; width: 100%; height: auto; overflow: visible; }
+.graf text { font-size: 12px; fill: var(--ink2); }
+.bublina { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: var(--poz); padding: 6px 10px; border-radius: 9px; font-size: .85rem; white-space: nowrap; transform: translateX(-50%); }
+.legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .85rem; color: var(--ink2); margin: 4px 0 8px; }
+.legenda i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; margin-right: 6px; vertical-align: middle; }
+.legenda i.tecka { width: 8px; height: 8px; border: 0; border-radius: 50%; }
+.stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat b { display: block; font-size: 1.35rem; line-height: 1.2; }
+
+#hlaska { position: fixed; z-index: 20; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: var(--ink); color: var(--poz); padding: 12px 18px; border-radius: 14px; max-width: calc(100% - 40px); width: max-content; text-align: center; transition: opacity .18s, transform .18s; }
+#hlaska.je { opacity: 1; transform: translate(-50%, 0); }
+.toci { width: 38px; height: 38px; border-radius: 50%; border: 4px solid var(--jemna); border-top-color: var(--hl); animation: toc 1s linear infinite; margin: 20px auto; }
+@keyframes toc { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .toci { animation-duration: 3s; } #hlaska { transition: none; } }
+@media (max-width: 350px) { .zbyva { font-size: 2.5rem; } .makra { gap: 8px; } .volby.vedle { grid-template-columns: 1fr; } }

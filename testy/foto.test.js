@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { zProduktu, prectiOdpoved } from '../js/foto.js';
+
+test('výrobek: běžné hodnoty, hodnoty po přípravě, nula a chybějící údaje', () => {
+  assert.equal(zProduktu({ product_name: 'A', nutriments: { 'energy-kcal_100g': 118 } }, '1').kcal, 118);
+  const p = zProduktu({ product_name: 'B', nutriments: { 'energy-kcal_prepared_100g': 111, proteins_prepared_100g: 4 } }, '2');
+  assert.deepEqual([p.kcal, p.b], [111, 4]);
+  assert.equal(Math.round(zProduktu({ nutriments: { energy_100g: 418.4 } }, '3').kcal), 100);
+  assert.equal(zProduktu({ nutriments: { 'energy-kcal_100g': 0 } }, '4').kcal, 0);
+  assert.equal(zProduktu({ nutriments: {} }, '5'), null);
+});
+test('odpověď z fotky: text kolem, přepočet na 100 g, nesmysl', () => {
+  const r = prectiOdpoved('Tady: {"jidla":[{"nazev":"Rýže","gramy":200,"kcal":260,"b":5,"s":57,"t":1}],"poznamka":"x"} hotovo');
+  assert.equal(r.jidla[0].kcal, 130);
+  assert.throws(() => prectiOdpoved('nic'));
+  assert.throws(() => prectiOdpoved('{"jidla":'));
+});

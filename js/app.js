@@ -1,0 +1,935 @@
+import * as V from './vypocty.js';
+import { JIDLA, KATEGORIE, hledej } from './databaze.js';
+import * as F from './foto.js';
+
+// ---------- pomůcky ----------
+class Html { constructor(t) { this.t = t; } toString() { return this.t; } }
+const esc = (x) => String(x).replace(/[&<>"']/g, (z) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[z]));
+const vloz = (x) => (x instanceof Html ? x.t : Array.isArray(x) ? x.map(vloz).join('') : x === null || x === undefined || x === false ? '' : esc(x));
+// Vše vkládané do stránky se automaticky ošetří; bez úprav projde jen další html``.
+const html = (s, ...h) => new Html(s.reduce((a, t, i) => a + vloz(h[i - 1]) + t));
+const $ = (s, kde = document) => kde.querySelector(s);
+const cislo = (x) => { const n = parseFloat(String(x ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const f0 = (x) => Math.round(x).toLocaleString('cs-CZ');
+const f1 = (x) => (Math.round(x * 10) / 10).toLocaleString('cs-CZ');
+const naInput = (x) => (x === null || x === undefined ? '' : String(Math.round(x * 100) / 100).replace('.', ','));
+const datumCesky = (d, sRokem) => new Date(d + 'T12:00').toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', ...(sRokem && { year: 'numeric' }) });
+const denCesky = (d) => (d === dnes() ? 'Dnes' : d === V.posunDen(dnes(), -1) ? 'Včera'
+  : new Date(d + 'T12:00').toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric' }));
+const dnes = () => V.denText();
+const hodina = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
+const chodNazev = (id) => V.CHODY.find((c) => c.id === id)?.nazev || '';
+
+const ikona = {
+  dnes: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
+  prehled: '<path d="M5 20v-7M12 20V5M19 20v-10"/>',
+  vaha: '<rect x="3.5" y="4" width="17" height="16" rx="4"/><path d="M8 9.5a5.5 5.5 0 0 1 8 0M12 11.5l1.8-3"/>',
+  profil: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>',
+  foto: '<path d="M4 8h3.500l1.5-2.500h6L16.5 8H20a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  kod: '<path d="M4 6v12M8 6v12M11 6v12M15 6v12M17.5 6v12M20.5 6v12"/>',
+  vlastni: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+  rychle: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+  zpet: '<path d="M15 5l-7 7 7 7"/>', dal: '<path d="M9 5l7 7-7 7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+};
+const ik = (n) => new Html(`<svg viewBox="0 0 24 24" aria-hidden="true">${ikona[n]}</svg>`);
+
+// ---------- uložená data (jen v tomto telefonu) ----------
+const KLIC = 'hubnuti.data', KLIC_API = 'hubnuti.klic';
+const prazdna = () => ({ verze: 1, profil: null, cil: null, vahy: [], dny: {}, moje: [], oblibene: [], korekce: 1, nast: { foto: true, model: 'claude-opus-5-6' } });
+let data = nacti();
+function nacti() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KLIC));
+    return d ? { ...prazdna(), ...d, nast: { ...prazdna().nast, ...d.nast } } : prazdna();
+  } catch { return prazdna(); }
+}
+function uloz() {
+  const d = data.dny[dnes()];
+  if (d && data.profil) d.cil = cileDne(dnes(), true);
+  try { localStorage.setItem(KLIC, JSON.stringify(data)); }
+  catch { hlaska('Nejde uložit, v telefonu došlo místo.'); }
+}
+const den = (d) => data.dny[d] || { j: [], voda: 0, pohyb: [] };
+function denKZapisu(d) { return (data.dny[d] ||= { j: [], voda: 0, pohyb: [] }); }
+
+const kg = () => V.aktualniVaha(data.vahy);
+const planTed = (cil = data.cil) => V.plan(data.profil, cil, kg(), V.posledniTuk(data.vahy), dnes(), data.korekce);
+// Cíle dne bez pohybu navíc. U minulých dnů platí, co platilo tehdy.
+function cileDne(d, znovu) {
+  if (d < dnes() && !znovu && data.dny[d]?.cil) return data.dny[d].cil;
+  return V.ziviny(data.profil, kg(), planTed().kcal);
+}
+function cileSPohybem(d) {
+  const c = cileDne(d), b = V.bonusZaPohyb(den(d).pohyb);
+  return { ...c, kcal: c.kcal + b, s: c.s + Math.round(b / 4) };
+}
+const vypito = (x) => (x.voda || 0) + x.j.reduce((a, p) => a + (p.piti || 0), 0);
+const vsechnaJidla = () => [...data.moje, ...JIDLA];
+const najdi = (id) => data.moje.find((j) => j.id === id) || JIDLA.find((j) => j.id === id);
+
+// ---------- obrazovky a listy ----------
+let zalozka = 'dnes', datum = dnes(), rozsahVahy = 90, michani = 0, instalace = null;
+const listy = [];
+
+function kresli() {
+  const o = $('#obrazovka');
+  $('#nav').hidden = !data.profil;
+  if (!data.profil) o.innerHTML = uvod().t;
+  else {
+    o.innerHTML = { dnes: obrDnes, prehled: obrPrehled, vaha: obrVaha, profil: obrProfil }[zalozka]().t;
+    $('#nav').innerHTML = [['dnes', 'Dnes'], ['prehled', 'Přehled'], ['vaha', 'Váha'], ['profil', 'Profil']]
+      .map(([id, n]) => html`<button data-a="zalozka" data-x="${id}" ${new Html(id === zalozka ? 'aria-current="page"' : '')}>${ik(id)}${n}</button>`.t).join('');
+  }
+  zapojGrafy(o);
+}
+function kresliList(nechPosun) {
+  const l = $('#list'), v = listy[listy.length - 1];
+  const posun = l.scrollTop;
+  l.hidden = !v;
+  document.body.style.overflow = v ? 'hidden' : '';
+  if (!v) { l.innerHTML = ''; return; }
+  const r = v.pohled(v.s);
+  l.innerHTML = html`<div class="obsah"><div class="zahlavi"><button class="kulate" data-a="zpet" aria-label="Zpět">${ik('zpet')}</button><h1>${r.nadpis}</h1>${r.vpravo}</div>${r.telo}</div>`.t;
+  l.scrollTop = nechPosun ? posun : 0;
+  r.po?.(l);
+}
+function otevri(pohled, s = {}) {
+  listy.push({ pohled, s });
+  history.pushState({ h: listy.length }, '');
+  kresliList();
+}
+const zpet = (n = 1) => { if (listy.length) history.go(-Math.min(n, listy.length)); };
+addEventListener('popstate', (e) => {
+  const h = Math.min(e.state?.h || 0, listy.length);
+  while (listy.length > h) listy.pop().s.uklid?.();
+  kresliList(); kresli();
+});
+let casHlasky;
+function hlaska(t) {
+  const h = $('#hlaska');
+  h.textContent = t; h.classList.add('je');
+  clearTimeout(casHlasky); casHlasky = setTimeout(() => h.classList.remove('je'), 2600);
+}
+const stavListu = () => listy[listy.length - 1]?.s;
+
+// ---------- úvod a formulář profilu ----------
+const volba = (jm, hod, nazev, popis, vybr) => html`<label><input type="radio" name="${jm}" value="${hod}" required ${new Html(vybr ? 'checked' : '')}><span>${nazev}${popis && html`<small>${popis}</small>`}</span></label>`;
+const pole = (jm, popisek, hod, dalsi = '', napoveda = '') => html`<label class="pole">${popisek}${napoveda && html`<small>${napoveda}</small>`}<input name="${jm}" value="${hod ?? ''}" inputmode="decimal" autocomplete="off" ${new Html(dalsi)}></label>`;
+
+function castiProfilu(p = {}) {
+  return html`
+  <section class="karta"><h2>Kdo jsi</h2>
+    <label class="pole">Jméno<input name="jmeno" value="${p.jmeno || ''}" autocomplete="given-name" maxlength="40"></label>
+    <div class="volby vedle">${volba('pohlavi', 'm', 'Muž', '', p.pohlavi === 'm')}${volba('pohlavi', 'z', 'Žena', '', p.pohlavi === 'z')}</div>
+    <div class="dva">${pole('rok', 'Rok narození', p.rok, 'required maxlength="4" placeholder="např. 1985"')}${pole('vyska', 'Výška (cm)', p.vyska, 'required placeholder="např. 178"')}</div>
+    <label class="zaskrt"><input type="checkbox" name="tehotenstvi" ${new Html(p.tehotenstvi ? 'checked' : '')}><span>Jsem těhotná nebo kojím</span></label>
+  </section>
+  <section class="karta"><h2>Jakou máš práci</h2>
+    <div class="volby">${Object.entries(V.PRACE).map(([k, x]) => volba('prace', k, x.nazev, x.popis, p.prace === k))}</div>
+  </section>
+  <section class="karta"><h2>Sport za běžný týden</h2>
+    <p><small>Kolik hodin týdně. Když nesportuješ, nech prázdné.</small></p>
+    ${Object.entries(V.SPORT).map(([k, x]) => pole('sport_' + k, x.nazev + ' (h týdně)', p.sport?.[k] || '', 'placeholder="0"', x.popis))}
+  </section>`;
+}
+const DOBY = [[1, '1 měsíc'], [2, '2 měsíce'], [3, '3 měsíce'], [4, '4 měsíce'], [6, 'půl roku'], [9, '9 měsíců'], [12, '1 rok'], [18, 'rok a půl'], [24, '2 roky']];
+const poleCile = (kolik = '', mesicu = 6) => html`<div class="dva">${pole('kolik', 'Chci zhubnout (kg)', kolik, 'placeholder="např. 5"')}
+  <label class="pole">Za jak dlouho<select name="mesicu">${DOBY.map(([m, n]) => html`<option value="${m}" ${new Html(m === mesicu ? 'selected' : '')}>${n}</option>`)}</select></label></div>`;
+const poleVahy = (z = {}) => html`<div class="dva">
+  ${pole('tuk', 'Tuk (%)', naInput(z.tuk))}${pole('voda', 'Voda (%)', naInput(z.voda))}
+  ${pole('svaly', 'Svaly (kg)', naInput(z.svaly))}${pole('kosti', 'Kosti (kg)', naInput(z.kosti))}
+  ${pole('visc', 'Viscerální tuk', naInput(z.visc))}</div>`;
+
+const uvod = () => html`<form data-f="uvod" novalidate>
+  <h1>Hubnutí</h1>
+  <p class="ink2">Vyplň pár údajů a aplikace spočítá, kolik můžeš denně sníst. Všechno zůstává jen v tomhle telefonu.</p>
+  ${castiProfilu()}
+  <section class="karta"><h2>Váha</h2>
+    ${pole('kg', 'Kolik teď vážíš (kg)', '', 'required placeholder="např. 84,5"')}
+    <details><summary>Údaje z chytré váhy</summary>${poleVahy()}</details>
+  </section>
+  <section class="karta"><h2>Cíl</h2>${poleCile()}<small>Můžeš nechat prázdné a jen hlídat váhu.</small></section>
+  <p class="chyba" hidden></p>
+  <button class="tl hlavni siroke">Spočítat můj plán</button>
+  <p style="margin-top:14px"><small>Při cukrovce, nemoci ledvin nebo srdce, poruše příjmu potravy nebo při pravidelných lécích se o hubnutí nejdřív poraď s lékařem. Už mám data z jiného telefonu: <button type="button" class="odkaz" data-a="importovat">nahrát zálohu</button></small></p>
+</form>`;
+
+function ctiProfil(fd) {
+  const p = {
+    jmeno: String(fd.get('jmeno') || '').trim(), pohlavi: fd.get('pohlavi'), rok: cislo(fd.get('rok')), vyska: cislo(fd.get('vyska')),
+    prace: fd.get('prace'), tehotenstvi: fd.get('pohlavi') === 'z' && !!fd.get('tehotenstvi'), sport: {},
+  };
+  const rok = new Date().getFullYear();
+  if (!p.pohlavi) throw 'Vyber, jestli jsi muž, nebo žena.';
+  if (!(p.rok >= rok - 105 && p.rok <= rok - 10)) throw 'Zkontroluj rok narození.';
+  p.rok = Math.round(p.rok);
+  if (!(p.vyska >= 120 && p.vyska <= 230)) throw 'Zkontroluj výšku, patří sem centimetry.';
+  if (!V.PRACE[p.prace]) throw 'Vyber, jakou máš práci.';
+  for (const k of Object.keys(V.SPORT)) {
+    const h = cislo(fd.get('sport_' + k)) || 0;
+    if (h < 0 || h > 40) throw 'Zkontroluj hodiny sportu za týden.';
+    p.sport[k] = h;
+  }
+  return p;
+}
+function ctiVazeni(fd, d) {
+  const v = { d, kg: cislo(fd.get('kg')) };
+  if (!(v.kg >= 30 && v.kg <= 300)) throw 'Zkontroluj váhu v kilogramech.';
+  const meze = { tuk: [3, 70, 'tuk'], voda: [20, 80, 'vodu'], svaly: [10, 150, 'svaly'], kosti: [0.5, 10, 'kosti'], visc: [1, 60, 'viscerální tuk'] };
+  for (const [k, [a, b, n]] of Object.entries(meze)) {
+    const x = cislo(fd.get(k));
+    if (x === null) continue;
+    if (x < a || x > b) throw `Zkontroluj ${n}, má to být mezi ${naInput(a)} a ${b}.`;
+    v[k] = x;
+  }
+  return v;
+}
+function ctiCil(fd, vaha, vyska) {
+  const kolik = cislo(fd.get('kolik'));
+  if (!kolik) return null;
+  if (kolik < 0) throw 'Kolik chceš zhubnout, zadej jako kladné číslo.';
+  const cil = Math.round((vaha - kolik) * 10) / 10, min = V.nejnizsiVaha(vyska);
+  if (cil < min) throw `Tolik ne: ${f1(cil)} kg by byla podváha. Při tvé výšce je zdravé minimum ${f1(min)} kg.`;
+  const d = new Date(), m = Number(fd.get('mesicu'));
+  const konec = new Date(d.getFullYear(), d.getMonth() + m, 1);
+  konec.setDate(Math.min(d.getDate(), new Date(konec.getFullYear(), konec.getMonth() + 1, 0).getDate()));
+  return { vaha: cil, datum: V.denText(konec), od: { d: dnes(), kg: Math.round(vaha * 10) / 10 }, mesicu: m };
+}
+
+function popisPlanu(p, cil) {
+  const texty = {
+    stiha: () => html`<p>Do ${datumCesky(cil.datum, true)} zhubneš na ${f1(cil.vaha)} kg, asi ${f0(p.tydne * 1000)} g týdně.</p>`,
+    'moc-rychle': () => html`<div class="rada pozor">Do ${datumCesky(cil.datum, true)} to zdravě nejde. Plán je proto omezený na bezpečné tempo${p.datum && html`, na ${f1(cil.vaha)} kg se dostaneš kolem ${datumCesky(p.datum, true)}`}.</div>`,
+    'po-terminu': () => html`<div class="rada pozor">Termín cíle už uplynul. Zatím jedeme mírným tempem, nastav si nové datum.</div>`,
+    splneno: () => html`<div class="rada ano">Cíl je splněný. Teď tolik, aby sis váhu udržel${data.profil.pohlavi === 'z' ? 'a' : ''}.</div>`,
+    'bez-hubnuti': () => html`<div class="rada pozor">V dospívání, těhotenství a při kojení aplikace hubnutí nepočítá, jen udržení váhy. Poraď se s lékařem.</div>`,
+    udrzovani: () => html`<p>Bez cíle počítám příjem na udržení váhy.</p>`,
+  };
+  return texty[p.stav]();
+}
+
+// ---------- Dnes ----------
+const pruh = (x, z) => html`<div class="pruh ${x > z * 1.03 ? 'pres' : ''}"><i style="width:${Math.min(100, z ? (x / z) * 100 : 0)}%"></i></div>`;
+const makro = (nazev, x, z, barva) => html`<div><div class="nazev">${nazev}</div><b class="cisla">${f0(x)}</b> <small class="cisla">/ ${f0(z)} g</small><div class="pruh"><i style="width:${Math.min(100, (x / z) * 100)}%;background:var(--${barva})"></i></div></div>`;
+
+function obrDnes() {
+  const d = den(datum), c = cileSPohybem(datum), s = V.soucet(d.j), jeDnes = datum === dnes();
+  const zbyva = c.kcal - s.kcal, bonus = V.bonusZaPohyb(d.pohyb);
+  return html`
+  <div class="radek mezi" style="margin-bottom:8px">
+    <button class="kulate" data-a="den" data-x="-1" aria-label="Předchozí den">${ik('zpet')}</button>
+    <div class="datum">${denCesky(datum)}</div>
+    <button class="kulate" data-a="den" data-x="1" aria-label="Další den" ${new Html(jeDnes ? 'disabled style="opacity:.3"' : '')}>${ik('dal')}</button>
+  </div>
+  ${instalace && jeDnes && html`<div class="karta radek"><div class="roste">Dej si aplikaci na plochu, ať ji máš po ruce.</div><button class="tl hlavni" data-a="instalovat">Přidat</button></div>`}
+  <section class="karta">
+    <div class="radek mezi" style="align-items:flex-end">
+      <div><div class="ink2">${zbyva >= 0 ? 'Ještě můžeš' : 'Nad plánem'}</div>
+      <div class="zbyva cisla ${zbyva < -20 ? 'pres' : ''}">${f0(Math.abs(zbyva))}<small style="font-size:1rem;letter-spacing:0"> kcal</small></div></div>
+      <button class="odkaz" data-a="procTolik">Proč tolik?</button>
+    </div>
+    ${pruh(s.kcal, c.kcal)}
+    <small class="cisla">Snědeno ${f0(s.kcal)} z ${f0(c.kcal)} kcal${bonus > 0 && `, z toho ${f0(bonus)} za pohyb`}</small>
+    <div class="makra">${makro('Bílkoviny', s.b, c.b, 'rada1')}${makro('Sacharidy', s.s, c.s, 'rada2')}${makro('Tuky', s.t, c.t, 'rada3')}</div>
+    <details><summary>Vláknina, cukr, sůl</summary><div class="meze cisla">
+      <div><span>Vláknina</span><span>${f0(s.v)} / aspoň ${c.v} g</span></div>
+      <div><span>Přidaný cukr</span><span>${f0(s.vc)} / max ${c.vc} g</span></div>
+      <div><span>Nasycené tuky</span><span>${f0(s.n)} / max ${c.n} g</span></div>
+      <div><span>Sůl</span><span>${f1(s.sul)} / max ${c.sul} g</span></div>
+    </div></details>
+  </section>
+  ${jeDnes && kartaRad(d, c, s)}
+  ${V.CHODY.map((ch) => kartaChodu(ch, d))}
+  <section class="karta radek">
+    <div class="roste"><h2>Pití</h2><small class="cisla">${f1(vypito(d) / 1000)} z ${f1(c.voda / 1000)} l</small></div>
+    <button class="kulate" data-a="voda" data-x="-250" aria-label="Ubrat sklenici">${ik('minus')}</button>
+    <button class="tl" data-a="voda" data-x="250">+ sklenice</button>
+  </section>
+  <section class="karta">
+    <div class="radek"><div class="roste"><h2>Pohyb navíc</h2><small>Jen to, co není v běžném týdnu v profilu</small></div>
+    <button class="kulate" data-a="pohyb" aria-label="Přidat pohyb">${ik('plus')}</button></div>
+    ${(d.pohyb || []).map((p, i) => html`<div class="polozka"><div class="roste">${p.nazev}<small>${p.min} min</small></div><span class="cisla">${p.kcal} kcal</span><button class="odkaz" data-a="smazPohyb" data-x="${i}">Smazat</button></div>`)}
+  </section>
+  <div class="pridat">
+    <button class="tl hlavni roste" data-a="pridat" data-x="">${ik('plus')} Přidat jídlo</button>
+    ${data.nast.foto && html`<button class="tl hlavni" data-a="foto" aria-label="Vyfotit jídlo">${ik('foto')}</button>`}
+  </div>`;
+}
+
+function kartaRad(d, c, s) {
+  const h = hodina(), dalsi = V.dalsiChod(d.j, c.kcal - s.kcal, h);
+  const tipy = V.doporuc(vsechnaJidla(), s, c, dalsi, michani);
+  return html`<section class="karta">
+    <div class="radek mezi"><h2>Co teď</h2>${tipy.length > 0 && html`<button class="odkaz" data-a="jineTipy">Jiné tipy</button>`}</div>
+    ${dalsi.kcal >= 40
+      ? html`<p style="margin:4px 0 0">${dalsi.chod ? html`${dalsi.chod.nazev}: vejde se <b class="cisla">${f0(dalsi.kcal)} kcal</b>${dalsi.dalsich > 0 && html`<small>, zbytek zůstane na později</small>`}` : html`Dnes ti ještě zbývá <b class="cisla">${f0(dalsi.kcal)} kcal</b>`}</p>`
+      : html`<p style="margin:4px 0 0">Pro dnešek je to všechno.</p>`}
+    ${V.rady(s, c, h, vypito(d)).map((r) => html`<div class="rada ${r.typ}">${r.text}</div>`)}
+    ${tipy.length > 0 && html`<div style="margin-top:12px"><small>Hodilo by se třeba</small>${tipy.map((t) => html`
+      <button class="polozka" data-a="detail" data-x="${t.jidlo.id}" data-g="${t.porce.g}" data-chod="${dalsi.chod?.id || ''}">
+        <span class="roste n">${t.jidlo.nazev}<small class="cisla">${popisMnozstvi(t.jidlo, t.porce.g)}, ${f0(t.b)} g bílkovin</small></span><span class="kc cisla">${f0(t.kcal)} kcal</span></button>`)}</div>`}
+  </section>`;
+}
+function popisMnozstvi(j, g) {
+  const p = j?.porce?.find((x) => Math.abs(x.g - g) < 0.5);
+  const u = j?.ml ? 'ml' : 'g';
+  return p && p.nazev !== '100 g' ? `${p.nazev} (${f0(g)} ${u})` : `${f0(g)} ${u}`;
+}
+function kartaChodu(ch, d) {
+  const pol = d.j.map((p, i) => ({ p, i })).filter((x) => x.p.chod === ch.id);
+  const vcera = den(V.posunDen(datum, -1)).j.filter((p) => p.chod === ch.id);
+  return html`<section class="karta chod">
+    <div class="radek hlava"><h2 class="roste">${ch.nazev}</h2>${pol.length > 0 && html`<span class="kc cisla ink2">${f0(V.soucet(pol.map((x) => x.p)).kcal)} kcal</span>`}
+      <button class="kulate" data-a="pridat" data-x="${ch.id}" aria-label="Přidat: ${ch.nazev}">${ik('plus')}</button></div>
+    ${pol.map(({ p, i }) => html`<button class="polozka" data-a="uprav" data-x="${i}"><span class="roste n">${p.nazev}<small class="cisla">${p.bezG ? 'zadáno ručně' : popisMnozstvi(najdi(p.id) || { ml: p.ml }, p.g)}</small></span><span class="kc cisla">${f0(p.kcal)} kcal</span></button>`)}
+    ${pol.length > 1 && html`<button class="odkaz" data-a="ulozChod" data-x="${ch.id}">Uložit jako moje jídlo</button>`}
+    ${!pol.length && vcera.length > 0 && html`<button class="odkaz" data-a="jakoVcera" data-x="${ch.id}">Stejné jako den předtím (${f0(V.soucet(vcera).kcal)} kcal)</button>`}
+  </section>`;
+}
+
+// ---------- přidání jídla ----------
+function naposledy() {
+  const videno = new Map();
+  for (const d of Object.keys(data.dny).sort().reverse()) {
+    for (const p of [...data.dny[d].j].reverse()) if (!p.bezG && !videno.has(p.id) && najdi(p.id)) videno.set(p.id, p.g);
+    if (videno.size >= 12) break;
+  }
+  return [...videno].slice(0, 12).map(([id, g]) => ({ j: najdi(id), g }));
+}
+const radekJidla = (j, g) => html`<button class="polozka" data-a="detail" data-x="${j.id}" data-g="${g}"><span class="roste n">${j.nazev}<small class="cisla">${popisMnozstvi(j, g)}</small></span><span class="kc cisla">${f0((j.kcal * g) / 100)} kcal</span></button>`;
+
+function vysledky(s) {
+  if (s.q) {
+    const n = hledej(s.q, vsechnaJidla());
+    return n.length ? html`<section class="karta">${n.map((j) => radekJidla(j, j.porce[0].g))}</section>`
+      : html`<section class="karta"><p>„${s.q}“ v seznamu není.</p><button class="tl siroke" data-a="vlastni" data-x="${s.q}">Přidat jako vlastní jídlo</button></section>`;
+  }
+  if (s.kat) {
+    const n = s.kat === 'Moje' ? data.moje : JIDLA.filter((j) => j.kategorie === s.kat);
+    return html`<section class="karta">${n.map((j) => radekJidla(j, j.porce[0].g))}${!n.length && html`<p>Zatím tu nic není. Vlastní jídlo přidáš tlačítkem nahoře.</p>`}</section>`;
+  }
+  const obl = data.oblibene.map(najdi).filter(Boolean), nap = naposledy();
+  return html`${obl.length > 0 && html`<section class="karta"><h2>Oblíbené</h2>${obl.map((j) => radekJidla(j, j.porce[0].g))}</section>`}
+    ${nap.length > 0 && html`<section class="karta"><h2>Naposledy</h2>${nap.map((x) => radekJidla(x.j, x.g))}</section>`}
+    <section class="karta"><h2>Kategorie</h2><div class="cipy">${['Moje', ...KATEGORIE].map((k) => html`<button class="cip" data-a="kategorie" data-x="${k}">${k}</button>`)}</div></section>`;
+}
+const listPridat = (s) => ({
+  nadpis: 'Přidat jídlo',
+  telo: html`
+    <select data-z="chod" aria-label="K jakému jídlu dne">${V.CHODY.map((c) => html`<option value="${c.id}" ${new Html(c.id === s.chod ? 'selected' : '')}>${c.nazev}</option>`)}</select>
+    <input type="search" id="hledat" placeholder="Hledat jídlo" value="${s.q || ''}" aria-label="Hledat jídlo" autocomplete="off" enterkeyhint="search">
+    <div class="nastroje" ${new Html(data.nast.foto ? '' : 'style="grid-template-columns:repeat(3,1fr)"')}>
+      ${data.nast.foto && html`<button data-a="foto">${ik('foto')}Vyfotit</button>`}
+      <button data-a="kod">${ik('kod')}Čárový kód</button><button data-a="vlastni" data-x="">${ik('vlastni')}Vlastní jídlo</button><button data-a="rychle">${ik('rychle')}Jen kalorie</button></div>
+    ${s.kat && !s.q && html`<div class="radek mezi"><h2>${s.kat}</h2><button class="odkaz" data-a="kategorie" data-x="">Všechny kategorie</button></div>`}
+    <div id="vysledky">${vysledky(s)}</div>`,
+});
+
+function pridejPolozku(j, g, chod) {
+  const p = { id: j.id, nazev: j.nazev, g, chod, ...V.zGramu(j, g) };
+  if (j.ml) p.ml = true;
+  if (j.kategorie === 'Nápoje') p.piti = g;
+  denKZapisu(datum).j.push(p);
+}
+
+const listDetail = (s) => {
+  const j = s.jidlo, g = s.g || 0, u = j.ml ? 'ml' : 'g';
+  return {
+    nadpis: j.nazev,
+    vpravo: j.id && najdi(j.id) && html`<button class="cip" data-a="oblibene" aria-pressed="${data.oblibene.includes(j.id)}">${data.oblibene.includes(j.id) ? 'Oblíbené' : 'Do oblíbených'}</button>`,
+    telo: html`<section class="karta">
+      <div class="cipy">${j.porce.map((p) => html`<button class="cip" data-a="porce" data-x="${p.g}" aria-pressed="${Math.abs(p.g - g) < 0.5}">${p.nazev}${p.nazev !== '100 g' && ` (${f0(p.g)} ${u})`}</button>`)}</div>
+      <div class="mnozstvi"><button class="kulate" data-a="gramy" data-x="-1" aria-label="Ubrat">${ik('minus')}</button>
+        <input id="gramy" inputmode="decimal" value="${naInput(g)}" aria-label="Množství"><b>${u}</b>
+        <button class="kulate" data-a="gramy" data-x="1" aria-label="Přidat">${ik('plus')}</button></div>
+      <div id="hodnoty">${hodnotyDetailu(s)}</div>
+    </section>
+    <select data-z="chod" aria-label="K jakému jídlu dne">${V.CHODY.map((c) => html`<option value="${c.id}" ${new Html(c.id === s.chod ? 'selected' : '')}>${c.nazev}</option>`)}</select>
+    <button class="tl hlavni siroke" style="margin:12px 0" data-a="ulozDetail">${s.index === undefined ? 'Přidat' : 'Uložit změnu'}</button>
+    ${s.index !== undefined && html`<button class="tl siroke nebezpeci" data-a="smazPolozku">Smazat z deníku</button>`}
+    ${j.kategorie === 'Moje' && s.index === undefined && html`<button class="tl siroke" data-a="upravMoje">Upravit moje jídlo</button>`}`,
+  };
+};
+function hodnotyDetailu(s) {
+  const z = V.zGramu(s.jidlo, s.g || 0), c = cileSPohybem(datum);
+  const bez = den(datum).j.filter((_, i) => i !== s.index), sn = V.soucet(bez);
+  const naChod = V.dalsiChod(bez, c.kcal - sn.kcal, hodina());
+  const ps = V.posudek(s.jidlo, s.g || 0, sn, c, naChod.chod?.id === s.chod ? naChod.kcal : 0);
+  return html`<div class="zbyva cisla" style="font-size:2.2rem">${f0(z.kcal)}<small style="font-size:1rem"> kcal</small></div>
+    <div class="meze cisla"><div><span>Bílkoviny</span><span>${f1(z.b)} g</span></div><div><span>Sacharidy</span><span>${f1(z.s)} g</span></div>
+    <div><span>Tuky</span><span>${f1(z.t)} g</span></div><div><span>z toho cukry</span><span>${f1(z.c)} g</span></div>
+    <div><span>Vláknina</span><span>${f1(z.v)} g</span></div><div><span>Sůl</span><span>${f1(z.sul)} g</span></div></div>
+    <div class="rada ${ps.typ}" style="margin-top:14px">${ps.text}${ps.typ === 'ne' && ps.vejdeSe >= 20 && html` <button class="odkaz" data-a="porce" data-x="${ps.vejdeSe}">Nastavit</button>`}</div>`;
+}
+
+const listRychle = (s) => ({
+  nadpis: s.index === undefined ? 'Jen kalorie' : 'Upravit zápis',
+  telo: html`<form data-f="rychle"><section class="karta">
+    <label class="pole">Co to bylo<input name="nazev" value="${s.p?.nazev || ''}" maxlength="80" placeholder="např. Oběd u mámy"></label>
+    ${pole('kcal', 'Kalorie (kcal)', s.p ? f0(s.p.kcal).replace(/\s/g, '') : '', 'required')}
+    <div class="tri">${pole('b', 'Bílkoviny', naInput(s.p?.b))}${pole('s', 'Sacharidy', naInput(s.p?.s))}${pole('t', 'Tuky', naInput(s.p?.t))}</div><small>Gramy živin nejsou povinné.</small></section>
+    <p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button>
+    ${s.index !== undefined && html`<button type="button" class="tl siroke nebezpeci" style="margin-top:12px" data-a="smazPolozku">Smazat z deníku</button>`}</form>`,
+});
+
+const listVlastni = (s) => {
+  const j = s.jidlo || {}, p = j.porce?.[0];
+  return {
+    nadpis: s.uprav ? 'Upravit moje jídlo' : 'Vlastní jídlo',
+    telo: html`<form data-f="vlastni"><section class="karta">
+      <label class="pole">Název<input name="nazev" required maxlength="80" value="${j.nazev || s.nazev || ''}"></label>
+      <p><small>Hodnoty opiš z obalu, na 100 g nebo 100 ml.</small></p>
+      <div class="dva">${pole('kcal', 'Energie (kcal)', naInput(j.kcal), 'required')}${pole('b', 'Bílkoviny (g)', naInput(j.b))}
+      ${pole('s', 'Sacharidy (g)', naInput(j.s))}${pole('c', 'z toho cukry (g)', naInput(j.c))}
+      ${pole('t', 'Tuky (g)', naInput(j.t))}${pole('n', 'z toho nasycené (g)', naInput(j.n))}
+      ${pole('v', 'Vláknina (g)', naInput(j.v))}${pole('sul', 'Sůl (g)', naInput(j.sul))}</div>
+      <label class="zaskrt"><input type="checkbox" name="sladke" ${new Html(j.vc > 0 ? 'checked' : '')}><span>Je to doslazované (cukry se počítají jako přidaný cukr)</span></label></section>
+      <section class="karta"><h2>Obvyklá porce</h2><div class="dva"><label class="pole">Jak jí říkat<input name="porceNazev" value="${p?.nazev || 'porce'}" maxlength="30"></label>${pole('porceG', 'Kolik gramů', naInput(p?.g || 100))}</div></section>
+      <p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button>
+      ${s.uprav && html`<button type="button" class="tl siroke nebezpeci" style="margin-top:12px" data-a="smazMoje">Smazat moje jídlo</button>`}</form>`,
+  };
+};
+
+// ---------- fotka ----------
+const listFoto = (s) => {
+  const klic = localStorage.getItem(KLIC_API);
+  if (s.pracuje) return { nadpis: 'Rozpoznávám', telo: html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo"><div class="toci"></div><p style="text-align:center">Claude si prohlíží talíř. Trvá to obvykle do půl minuty.</p>` };
+  if (s.jidla) return {
+    nadpis: 'Co je na talíři',
+    telo: html`${s.url && html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo">`}
+      <section class="karta" style="margin-top:12px">${s.jidla.map((j, i) => html`<div class="polozka"><div class="roste n">${j.nazev}<small class="cisla" id="fk${i}">${f0((j.kcal * j.g) / 100)} kcal</small></div>
+        <input data-g="${i}" inputmode="decimal" style="width:84px;margin:0;text-align:center" value="${f0(j.g).replace(/\s/g, '')}" aria-label="Gramy: ${j.nazev}">g
+        <button class="kulate" data-a="fotoSmaz" data-x="${i}" aria-label="Odebrat ${j.nazev}">×</button></div>`)}
+        ${!s.jidla.length && html`<p>Na fotce jsem žádné jídlo nepoznal. Zkus jinou, nebo ho vyber ze seznamu.</p>`}</section>
+      ${s.poznamka && html`<div class="rada">${s.poznamka}</div>`}
+      ${s.jidla.length > 0 && html`<div id="fotoSoucet">${fotoSoucet(s)}</div>
+        <select data-z="chod" aria-label="K jakému jídlu dne">${V.CHODY.map((c) => html`<option value="${c.id}" ${new Html(c.id === s.chod ? 'selected' : '')}>${c.nazev}</option>`)}</select>
+        <button class="tl hlavni siroke" style="margin:12px 0" data-a="fotoUloz">Přidat do deníku</button>`}
+      <p><small>Odhad z fotky se běžně mýlí i o čtvrtinu, hlavně u omáček a tuku. Gramy můžeš opravit.</small></p>`,
+  };
+  return {
+    nadpis: 'Jídlo z fotky',
+    telo: html`${s.url ? html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo">` : html`<p>Vyfoť talíř šikmo shora, ať je vidět celý, nejlíp i s příborem kvůli velikosti.</p>`}
+      <div class="dva" style="margin:12px 0;gap:10px"><label class="tl ${s.url ? '' : 'hlavni'}">Vyfotit<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
+      <label class="tl">Z galerie<input type="file" accept="image/*" hidden data-foto></label></div>
+      ${s.url && html`<label class="pole">Upřesnění <small>nepovinné, např. „půlka porce“ nebo „pečené na másle“</small><input id="fotoPozn" value="${s.pozn || ''}" maxlength="200"></label>
+        ${klic ? html`<button class="tl hlavni siroke" data-a="fotoApi">Rozpoznat jídlo</button>`
+          : html`<section class="karta"><h2>1. Pošli fotku Claudovi</h2><p><small>Vyber aplikaci Claude. Zadání se zároveň zkopíruje: když v ní nebude předvyplněné, podrž prst v poli pro zprávu a dej Vložit.</small></p><button class="tl hlavni siroke" data-a="fotoSdilet">Poslat do Claude</button></section>
+          <section class="karta"><h2>2. Vlož odpověď</h2><p><small>V Claudovi odpověď zkopíruj a vrať se sem.</small></p><button class="tl siroke" data-a="fotoVloz">Vložit zkopírovanou odpověď</button>
+          <details><summary>Vložit ručně</summary><textarea id="fotoText" rows="4" aria-label="Odpověď od Claude"></textarea><button class="tl siroke" style="margin-top:8px" data-a="fotoText">Použít</button></details></section>
+          <p><small>Aby to šlo jedním klepnutím, dá se v Profilu nastavit klíč k API.</small></p>`}`}
+      ${s.chyba && html`<p class="chyba" role="alert">${s.chyba}</p>`}`,
+  };
+};
+function fotoSoucet(s) {
+  const z = V.soucet(s.jidla.map((j) => V.zGramu(j, j.g))), c = cileSPohybem(datum), zb = c.kcal - V.soucet(den(datum).j).kcal;
+  return html`<section class="karta"><div class="radek mezi"><h2>Celkem</h2><b class="cisla">${f0(z.kcal)} kcal</b></div>
+    <small class="cisla">Bílkoviny ${f0(z.b)} g, sacharidy ${f0(z.s)} g (cukry ${f0(z.c)} g), tuky ${f0(z.t)} g</small>
+    <div class="rada ${z.kcal > zb ? 'ne' : 'ano'}">${z.kcal > zb ? (zb > 50 ? `Celé se to nevejde, je to o ${f0(z.kcal - zb)} kcal víc. Sněz asi ${Math.max(5, Math.floor((zb / z.kcal) * 20) * 5)} % porce.` : 'Dnešní kalorie už máš vyčerpané.') : `Vejde se. Potom ti zbude ${f0(zb - z.kcal)} kcal.`}</div></section>`;
+}
+function fotoVysledek(s, r) { Object.assign(s, { jidla: r.jidla, poznamka: r.poznamka, chyba: '', pracuje: false }); }
+
+// ---------- čárový kód ----------
+const listKod = (s) => ({
+  nadpis: 'Čárový kód',
+  telo: html`${s.hleda ? html`<div class="toci"></div><p style="text-align:center">Hledám výrobek ${s.kod}</p>` : html`
+    ${'BarcodeDetector' in window && !s.bezKamery && html`<video id="kamera" autoplay playsinline muted></video><p style="text-align:center">Namiř na čárový kód.</p>`}
+    ${s.chyba && html`<p class="chyba" role="alert">${s.chyba}</p>${s.nenasel && html`<button class="tl siroke" data-a="vlastni" data-x="">Přidat jako vlastní jídlo</button>`}`}
+    <form data-f="kod">${pole('kod', 'Nebo kód opiš', '', 'maxlength="14"')}<button class="tl siroke">Najít</button></form>
+    <p style="margin-top:14px"><small>Výrobky jsou z veřejné databáze Open Food Facts, doplňují je lidé. Čísla porovnej s obalem.</small></p>`}`,
+  po: (l) => { const v = $('#kamera', l); if (v) spustKameru(v, s); },
+});
+async function spustKameru(video, s) {
+  let proud;
+  try { proud = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+  catch { s.bezKamery = true; s.chyba = 'Kamera není povolená. Kód opiš ručně.'; if (stavListu() === s) kresliList(); return; }
+  s.uklid?.();
+  let bezi = true;
+  s.uklid = () => { bezi = false; proud.getTracks().forEach((t) => t.stop()); };
+  if (stavListu() !== s || !video.isConnected) return s.uklid();
+  video.srcObject = proud;
+  const cteni = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] });
+  const krok = async () => {
+    if (!bezi) return;
+    if (!video.isConnected) return s.uklid();
+    try { const k = await cteni.detect(video); if (k.length && bezi) { s.uklid(); navigator.vibrate?.(60); return hledejKod(k[0].rawValue, s); } } catch { /* kamera se teprve rozbíhá */ }
+    setTimeout(krok, 200);
+  };
+  krok();
+}
+async function hledejKod(kod, s) {
+  s.uklid?.();
+  Object.assign(s, { kod, hleda: true, chyba: '', nenasel: false }); kresliList();
+  try {
+    const j = data.moje.find((x) => x.id === 'ean:' + kod) || (await F.podleKodu(kod));
+    if (stavListu() !== s) return;
+    s.hleda = false;
+    if (!j) { s.chyba = 'Tenhle výrobek databáze nezná.'; s.nenasel = true; s.bezKamery = true; return kresliList(); }
+    listy[listy.length - 1] = { pohled: listDetail, s: { jidlo: j, g: j.porce[0].g, chod: s.chod, ulozMoje: true } };
+    kresliList();
+  } catch (e) { if (stavListu() === s) { s.hleda = false; s.bezKamery = true; s.chyba = e.message; kresliList(); } }
+}
+
+// ---------- pohyb, váha, cíl ----------
+const listPohyb = () => ({
+  nadpis: 'Pohyb navíc',
+  telo: html`<form data-f="pohyb"><section class="karta"><label class="pole">Co<select name="co">${V.POHYB.map(([n], i) => html`<option value="${i}">${n}</option>`)}</select></label>
+    ${pole('min', 'Kolik minut', '', 'required placeholder="např. 45"')}</section><p><small>K jídlu se přičte jen polovina spálených kalorií, protože se běžně přeceňují.</small></p>
+    <p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button></form>`,
+});
+const listVazeni = (s) => ({
+  nadpis: s.v ? 'Upravit vážení' : 'Zapsat váhu',
+  telo: html`<form data-f="vazeni"><section class="karta"><div class="dva">${pole('kg', 'Váha (kg)', naInput(s.v?.kg), 'required')}
+    <label class="pole">Datum<input type="date" name="d" value="${s.v?.d || dnes()}" max="${dnes()}" required></label></div>
+    <details ${new Html(s.v?.tuk || data.vahy.some((x) => x.tuk) ? 'open' : '')}><summary>Údaje z chytré váhy</summary>${poleVahy(s.v || {})}</details></section>
+    <p><small>Nejlíp ráno po toaletě, před snídaní. Stačí dvakrát až třikrát týdně.</small></p>
+    <p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button>
+    ${s.v && data.vahy.length > 1 && html`<button type="button" class="tl siroke nebezpeci" style="margin-top:12px" data-a="smazVazeni">Smazat vážení</button>`}</form>`,
+});
+const listCil = () => {
+  const z = data.cil ? Math.max(0, kg() - data.cil.vaha) : '';
+  return {
+    nadpis: 'Můj cíl',
+    telo: html`<form data-f="cil"><section class="karta"><p>Teď vážíš ${f1(kg())} kg.</p>${poleCile(z && f1(z), data.cil?.mesicu || 6)}<div id="nahledCile"></div></section>
+      <p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit cíl</button>
+      ${data.cil && html`<button type="button" class="tl siroke" style="margin-top:12px" data-a="zrusCil">Zrušit cíl, jen udržovat váhu</button>`}</form>`,
+    po: nahledCile,
+  };
+};
+function nahledCile() {
+  const f = $('form[data-f=cil]'); if (!f) return;
+  const kam = $('#nahledCile');
+  try {
+    const cil = ctiCil(new FormData(f), kg(), data.profil.vyska), p = planTed(cil);
+    kam.innerHTML = html`<div class="radek mezi"><span>Denně můžeš sníst</span><b class="cisla" style="font-size:1.4rem">${f0(p.kcal)} kcal</b></div>${popisPlanu(p, cil)}`.t;
+  } catch (e) { kam.innerHTML = html`<div class="rada ne">${typeof e === 'string' ? e : 'Zkontroluj zadání.'}</div>`.t; }
+}
+const listProc = () => {
+  const p = planTed(), c = V.ziviny(data.profil, kg(), p.kcal), r = (n, x, pozn) => html`<div class="polozka"><span class="roste">${n}<small>${pozn}</small></span><b class="kc cisla">${x}</b></div>`;
+  const tuk = V.posledniTuk(data.vahy);
+  return {
+    nadpis: 'Jak se to počítá',
+    telo: html`<section class="karta">
+      ${r('Klidový výdej', f0(p.klid) + ' kcal', `Mifflin-St Jeor podle váhy ${f1(p.kg)} kg, výšky a věku${tuk ? `, upřesněný o tuk ${f1(tuk)} %` : ''}`)}
+      ${r('S prací a sportem', f0(p.celkem) + ' kcal', `${V.PRACE[data.profil.prace].nazev.toLowerCase()} práce${p.sport > 0 ? `, sport průměrně ${f0(p.sport)} kcal denně` : ', bez sportu'}${data.korekce !== 1 ? `, opraveno podle skutečnosti na ${f0(data.korekce * 100)} %` : ''}`)}
+      ${r('Ubrat kvůli cíli', '−' + f0(p.schodek) + ' kcal', '1 kg tuku je zhruba 7 700 kcal')}
+      ${r('Denně můžeš sníst', f0(p.kcal) + ' kcal', p.schodek ? `vychází asi ${f0(p.tydne * 1000)} g dolů za týden` : 'na udržení váhy')}
+    </section>${popisPlanu(p, data.cil)}
+    <section class="karta" style="margin-top:12px"><h2>Živiny na den</h2>
+      ${r('Bílkoviny', c.b + ' g', '1,4 g na kg váhy, při hubnutí chrání svaly')}
+      ${r('Tuky', c.t + ' g', '30 % energie; doporučení EFSA je 20 až 35 %')}
+      ${r('Sacharidy', c.s + ' g', `zbytek, ${f0((400 * c.s) / c.kcal)} % energie; doporučení EFSA je 45 až 60 %`)}
+      ${r('Vláknina', 'aspoň 25 g', 'EFSA i WHO')}
+      ${r('Přidaný cukr', 'max ' + c.vc + ' g', 'WHO: pod 10 % energie')}
+      ${r('Nasycené tuky', 'max ' + c.n + ' g', 'WHO: nejvýš 10 % energie')}
+      ${r('Sůl', 'max 5 g', 'WHO')}
+      ${r('Pití', f1(c.voda / 1000) + ' l', 'EFSA doporučuje 2,5 l muži a 2 l ženě, asi pětina je v jídle')}
+    </section><p><small>Je to odhad pro zdravé dospělé, ne lékařská rada. Aplikace nikdy nenabídne méně než ${f0(V.minimumKcal(data.profil.pohlavi))} kcal denně ani hubnutí rychlejší než 1 % váhy týdně.</small></p>`,
+  };
+};
+
+// ---------- Přehled ----------
+function obrPrehled() {
+  const dny = Array.from({ length: 7 }, (_, i) => V.posunDen(dnes(), i - 6));
+  const r = dny.map((d) => ({ d, s: V.soucet(den(d).j), c: cileSPohybem(d) }));
+  const plne = r.filter((x) => x.s.kcal > 0 && x.d !== dnes());
+  const pr = (k) => plne.reduce((a, x) => a + x.s[k], 0) / plne.length, pc = (k) => plne.reduce((a, x) => a + x.c[k], 0) / plne.length;
+  const tab = [['Bílkoviny', 'b', 'aspoň', 0.9], ['Vláknina', 'v', 'aspoň', 0.9], ['Přidaný cukr', 'vc', 'max', 1.05], ['Nasycené tuky', 'n', 'max', 1.05], ['Sůl', 'sul', 'max', 1.05]];
+  const p = planTed(), sk = V.skutecnyVydej(data.dny, data.vahy, dnes(), p.celkem / data.korekce);
+  return html`<h1>Přehled za 7 dní</h1>
+  <section class="karta"><h2>Kalorie po dnech</h2>${grafDnu(r)}</section>
+  ${plne.length ? html`<section class="karta"><div class="stat"><div><b class="cisla">${f0(pr('kcal'))}</b><small>kcal denně v průměru</small></div><div><b class="cisla">${plne.filter((x) => x.s.kcal <= x.c.kcal * 1.05).length} z ${plne.length}</b><small>dnů podle plánu</small></div><div><b class="cisla">${f0(pr('kcal') - pc('kcal'))}</b><small>kcal proti plánu denně</small></div></div></section>
+  <section class="karta"><h2>Skladba jídla proti doporučení</h2>
+    ${tab.map(([n, k, typ, mez]) => { const x = pr(k), z = pc(k), ok = typ === 'max' ? x <= z * mez : x >= z * mez; return html`<div class="polozka"><span class="roste">${n}<small class="cisla">${f1(x)} g denně, ${typ} ${f0(z)} g</small></span><span class="rada ${ok ? 'ano' : 'pozor'}" style="margin:0">${ok ? 'Dobré' : typ === 'max' ? 'Moc' : 'Málo'}</span></div>`; })}
+    <p style="margin-top:10px"><small>Průměr z ${plne.length} zapsaných dnů bez dneška.</small></p></section>`
+    : html`<section class="karta"><p>Až zapíšeš první celý den, uvidíš tady průměry a skladbu jídla.</p></section>`}
+  <section class="karta"><h2>Tvůj skutečný výdej</h2>${sk.hotovo ? html`
+    <p>Podle zápisů a váhy pálíš asi <b class="cisla">${f0(sk.vydej)} kcal</b> denně, vzorec říká ${f0(p.celkem / data.korekce)} kcal.</p>
+    ${Math.abs(sk.korekce - data.korekce) >= 0.02 ? html`<button class="tl siroke" data-a="korekce" data-x="${sk.korekce}">Zpřesnit plán (o ${f0(Math.abs(p.celkem * (sk.korekce / data.korekce - 1)))} kcal ${sk.korekce > data.korekce ? 'víc' : 'míň'})</button><small>Rozdíl může být i v nezapsaném jídle.</small>` : html`<small>Plán tomu odpovídá.</small>`}`
+    : html`<p>Vzorce se u konkrétního člověka pletou i o 10 %. Po dvou týdnech zapisování plán zpřesním podle skutečnosti.</p><small class="cisla">Zatím ${sk.dniCelkem} z 12 dnů jídla a ${sk.vahCelkem} z 5 vážení${sk.vahCelkem >= 5 && sk.rozpeti < 14 ? ' (musí být přes 14 dnů)' : ''}.</small>`}</section>`;
+}
+function grafDnu(r) {
+  const S = 340, H = 170, max = Math.max(...r.map((x) => Math.max(x.s.kcal, x.c.kcal))) * 1.12, y = (v) => H - (v / max) * H, sl = S / 7;
+  const cil = r[6].c.kcal;
+  return html`<div class="graf" data-graf="${JSON.stringify(r.map((x, i) => ({ x: (i + 0.5) * sl, t: `${datumCesky(x.d)}: ${f0(x.s.kcal)} kcal, plán ${f0(x.c.kcal)}` })))}" data-sirka="${S}">
+    <svg viewBox="0 -14 ${S} ${H + 38}" role="img" aria-label="Kalorie za posledních 7 dní">
+    ${r.map((x, i) => { const v = Math.max(0, H - y(x.s.kcal)), k = Math.min(4, v); return html`<path fill="var(--rada1)" d="M${(i + 0.5) * sl - 12} ${H}v${-(v - k)}q0 ${-k} ${k} ${-k}h${24 - 2 * k}q${k} 0 ${k} ${k}v${v - k}z"/><text x="${(i + 0.5) * sl}" y="${H + 18}" text-anchor="middle">${new Date(x.d + 'T12:00').toLocaleDateString('cs-CZ', { weekday: 'short' })}</text>`; })}
+    <line x1="0" x2="${S}" y1="${H}" y2="${H}" stroke="var(--linka)"/>
+    <line x1="0" x2="${S}" y1="${y(cil)}" y2="${y(cil)}" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="0" y="${y(cil) - 5}">plán ${f0(cil)} kcal</text></svg></div>`;
+}
+
+// ---------- Váha ----------
+function obrVaha() {
+  const t = V.trend(data.vahy), posl = t[t.length - 1], prv = t[0], c = data.cil;
+  const od = rozsahVahy ? V.posunDen(dnes(), -rozsahVahy) : '0000';
+  const vyber = t.filter((x) => x.d >= od), sTukem = vyber.filter((x) => x.tuk);
+  return html`<h1>Váha</h1>
+  <section class="karta"><div class="stat"><div><b class="cisla">${f1(posl.trend)}</b><small>kg, trend</small></div>
+    <div><b class="cisla">${f1(posl.trend - (c?.od.kg ?? prv.kg))}</b><small>kg od začátku</small></div>
+    ${c ? html`<div><b class="cisla">${f1(Math.max(0, posl.trend - c.vaha))}</b><small>kg do cíle</small></div>` : html`<div><b class="cisla">${f1(V.bmi(posl.trend, data.profil.vyska))}</b><small>BMI</small></div>`}</div>
+    <button class="tl hlavni siroke" style="margin-top:14px" data-a="vazeni">Zapsat váhu</button></section>
+  <section class="karta"><div class="cipy" style="margin-top:0">${[[30, '30 dní'], [90, '3 měsíce'], [0, 'Vše']].map(([n, x]) => html`<button class="cip" data-a="rozsah" data-x="${n}" aria-pressed="${rozsahVahy === n}">${x}</button>`)}</div>
+    ${vyber.length > 1 ? grafVahy(vyber, 'kg', c) : html`<p>Graf se ukáže po druhém vážení.</p>`}
+    <small>Ze dne na den dělá voda klidně kilo nahoru nebo dolů. Řiď se trendem.</small></section>
+  ${sTukem.length > 1 && html`<section class="karta"><h2>Tuk v těle (%)</h2>${grafVahy(sTukem, 'tuk')}</section>`}
+  <section class="karta"><h2>Vážení</h2>${[...t].reverse().slice(0, 60).map((x) => html`<button class="polozka" data-a="vazeni" data-x="${x.d}"><span class="roste">${datumCesky(x.d, true)}<small class="cisla">${[x.tuk && `tuk ${f1(x.tuk)} %`, x.voda && `voda ${f1(x.voda)} %`, x.svaly && `svaly ${f1(x.svaly)} kg`, x.kosti && `kosti ${f1(x.kosti)} kg`, x.visc && `visc. tuk ${f1(x.visc)}`].filter(Boolean).join(', ')}</small></span><b class="kc cisla">${f1(x.kg)} kg</b></button>`)}</section>`;
+}
+function grafVahy(b, klic, cil) {
+  const S = 340, H = 180, L = 34, P = 40;
+  const d0 = b[0].d, dni = Math.max(1, V.rozdilDni(d0, b[b.length - 1].d));
+  const x = (d) => L + (V.rozdilDni(d0, d) / dni) * (S - L - P);
+  const naPlanu = (d) => { const c = V.rozdilDni(cil.od.d, cil.datum); return c > 0 ? cil.od.kg + (cil.vaha - cil.od.kg) * Math.min(1, Math.max(0, V.rozdilDni(cil.od.d, d) / c)) : cil.vaha; };
+  const hod = (z) => (klic === 'kg' ? z.trend : z[klic]);
+  const planOd = cil && (cil.od.d > d0 ? cil.od.d : d0), posl = b[b.length - 1];
+  const sPlanem = cil && planOd < posl.d;
+  const vse = [...b.map((z) => z[klic]), ...b.map(hod), ...(sPlanem ? [naPlanu(planOd), naPlanu(posl.d)] : [])];
+  let mn = Math.min(...vse), mx = Math.max(...vse);
+  const krok = [0.5, 1, 2, 5, 10, 20].find((k) => (mx - mn) / k <= 4) || 50;
+  mn = Math.floor(mn / krok) * krok; mx = Math.max(mn + krok, Math.ceil(mx / krok) * krok);
+  const y = (v) => H - ((v - mn) / (mx - mn)) * H;
+  const osy = []; for (let v = mn; v <= mx + 1e-9; v += krok) osy.push(v);
+  const j = klic === 'kg' ? 'kg' : '%';
+  return html`${klic === 'kg' && html`<div class="legenda"><span><i style="border-color:var(--rada1)"></i>trend</span><span><i class="tecka" style="background:var(--ink2);opacity:.55"></i>vážení</span>${sPlanem && html`<span><i style="border-color:var(--ink2);border-top-style:dashed"></i>plán k cíli</span>`}</div>`}
+  <div class="graf" data-sirka="${S}" data-graf="${JSON.stringify(b.map((z) => ({ x: x(z.d), t: `${datumCesky(z.d)}: ${f1(z[klic])} ${j}${klic === 'kg' ? `, trend ${f1(z.trend)}` : ''}${sPlanem && z.d >= planOd ? `, plán ${f1(naPlanu(z.d))}` : ''}` })))}">
+  <svg viewBox="0 -10 ${S} ${H + 34}" role="img" aria-label="Vývoj: ${klic === 'kg' ? 'váha' : 'tuk'}, naposledy ${f1(hod(posl))} ${j}">
+    ${osy.map((v) => html`<line x1="${L}" x2="${S - P}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linka)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${f1(v)}</text>`)}
+    ${klic === 'kg' && b.map((z) => html`<circle cx="${x(z.d)}" cy="${y(z.kg)}" r="3" fill="var(--ink2)" opacity=".45"/>`)}
+    ${sPlanem && html`<line x1="${x(planOd)}" y1="${y(naPlanu(planOd))}" x2="${x(posl.d)}" y2="${y(naPlanu(posl.d))}" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="6 4"/>`}
+    <polyline fill="none" stroke="var(--rada1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${b.map((z) => `${x(z.d).toFixed(1)},${y(hod(z)).toFixed(1)}`).join(' ')}"/>
+    <circle cx="${x(posl.d)}" cy="${y(hod(posl))}" r="4.5" fill="var(--rada1)" stroke="var(--karta)" stroke-width="2"/>
+    <text x="${x(posl.d) + 8}" y="${y(hod(posl)) + 4}" style="fill:var(--ink);font-weight:700">${f1(hod(posl))}</text>
+    <text x="${L}" y="${H + 20}">${datumCesky(d0)}</text><text x="${S - P}" y="${H + 20}" text-anchor="end">${datumCesky(posl.d)}</text>
+  </svg></div>`;
+}
+function zapojGrafy(kde) {
+  for (const g of kde.querySelectorAll('[data-graf]')) {
+    const b = JSON.parse(g.dataset.graf), S = Number(g.dataset.sirka);
+    const ukaz = (e) => {
+      const r = g.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * S;
+      const n = b.reduce((a, z) => (Math.abs(z.x - px) < Math.abs(a.x - px) ? z : a));
+      let bub = $('.bublina', g);
+      if (!bub) { bub = document.createElement('div'); bub.className = 'bublina'; g.append(bub); }
+      bub.textContent = n.t;
+      const pul = bub.offsetWidth / 2;
+      bub.style.left = Math.min(r.width - pul, Math.max(pul, (n.x / S) * r.width)) + 'px';
+    };
+    g.addEventListener('pointermove', ukaz); g.addEventListener('pointerdown', ukaz);
+    g.addEventListener('pointerleave', () => $('.bublina', g)?.remove());
+  }
+}
+
+// ---------- Profil ----------
+function obrProfil() {
+  const p = data.profil, pl = planTed(), klic = localStorage.getItem(KLIC_API);
+  return html`<h1>${p.jmeno || 'Profil'}</h1>
+  <section class="karta"><div class="radek mezi"><h2>Cíl</h2><button class="odkaz" data-a="cil">Změnit</button></div>
+    ${popisPlanu(pl, data.cil)}<div class="radek mezi" style="margin-top:10px"><span>Denní příjem</span><b class="cisla">${f0(pl.kcal)} kcal</b></div>
+    ${pl.stav === 'moc-rychle' && pl.datum && html`<button class="tl siroke" style="margin-top:10px" data-a="bezpecneDatum" data-x="${pl.datum}">Posunout cíl na ${datumCesky(pl.datum, true)}</button>`}</section>
+  <section class="karta"><div class="radek mezi"><h2>Údaje o tobě</h2><button class="odkaz" data-a="profil">Změnit</button></div>
+    <p>${V.vek(p, dnes())} let, ${f0(p.vyska)} cm, ${V.PRACE[p.prace].nazev.toLowerCase()} práce, sport ${f1(Object.values(p.sport).reduce((a, b) => a + b, 0))} h týdně</p></section>
+  <section class="karta"><div class="radek mezi"><h2>Moje jídla</h2><button class="odkaz" data-a="vlastni" data-x="">Přidat</button></div>
+    ${data.moje.length ? data.moje.map((j) => html`<button class="polozka" data-a="mojeUprav" data-x="${j.id}"><span class="roste n">${j.nazev}<small class="cisla">${popisMnozstvi(j, j.porce[0].g)}</small></span><span class="kc cisla">${f0((j.kcal * j.porce[0].g) / 100)} kcal</span></button>`) : html`<p class="ink2">Zatím žádná. Uložit můžeš i celý oběd z deníku.</p>`}
+    ${data.moje.length > 0 && html`<button class="tl siroke" data-a="sdiletJidla">Poslat moje jídla do jiného telefonu</button>`}</section>
+  <section class="karta"><h2>Rozpoznání jídla z fotky</h2>
+    <label class="zaskrt"><input type="checkbox" data-z="fotoZap" ${new Html(data.nast.foto ? 'checked' : '')}><span>Ukazovat tlačítko fotky</span></label>
+    ${data.nast.foto && html`<p><small>Bez klíče se fotka posílá do aplikace Claude a odpověď se vloží zpátky. S klíčem k API se to stane samo, platí se ale zvlášť, podle použití.</small></p>
+      <details><summary>${klic ? 'Klíč je nastavený' : 'Nastavit klíč k API'}</summary>
+      <form data-f="klic"><label class="pole">Klíč<small>Začíná sk-ant-. Uloží se jen v tomhle telefonu a do zálohy se nedává.</small><input name="klic" type="password" autocomplete="off" placeholder="${klic ? 'uložený, sem napiš nový' : ''}"></label>
+      <label class="pole">Model<select name="model">${Object.entries(F.MODELY).map(([k, n]) => html`<option value="${k}" ${new Html(k === data.nast.model ? 'selected' : '')}>${n}</option>`)}</select></label>
+      <p class="chyba" hidden></p><button class="tl siroke">Uložit</button>${klic && html`<button type="button" class="tl siroke nebezpeci" style="margin-top:8px" data-a="smazKlic">Odebrat klíč</button>`}
+      <p style="margin-top:10px"><small>Klíč založíš na platform.claude.com. Nastav si tam měsíční limit útraty.</small></p></form></details>`}</section>
+  <section class="karta"><h2>Záloha</h2><p><small>Data jsou jen v tomhle telefonu. Občas si je ulož jinam, třeba na Disk.</small></p>
+    <div class="dva" style="gap:10px"><button class="tl" data-a="zalohovat">Uložit zálohu</button><button class="tl" data-a="importovat">Nahrát</button></div></section>
+  <section class="karta"><button class="odkaz" data-a="procTolik">Jak se to počítá a z čeho</button><br><button class="odkaz nebezpeci" style="color:var(--ne)" data-a="smazVse">Smazat všechna data</button></section>`;
+}
+const listProfil = () => ({ nadpis: 'Údaje o tobě', telo: html`<form data-f="profil" novalidate>${castiProfilu(data.profil)}<p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button></form>` });
+const listPotvrd = (s) => ({ nadpis: s.nadpis, telo: html`<section class="karta"><p>${s.text}</p><button class="tl siroke nebezpeci" data-a="potvrdit">${s.tlacitko}</button><button class="tl siroke" style="margin-top:10px" data-a="zpet">Nechat být</button></section>` });
+const listUlozChod = (s) => ({ nadpis: 'Uložit jako moje jídlo', telo: html`<form data-f="ulozChod"><section class="karta"><label class="pole">Název<input name="nazev" required maxlength="80" placeholder="např. Moje snídaně"></label><p><small>${s.pol.map((p) => p.nazev).join(', ')}</small></p></section><p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button></form>` });
+
+async function predejSoubor(obsah, jmeno) {
+  const soubor = new File([JSON.stringify(obsah)], jmeno, { type: 'text/plain' });
+  if (navigator.canShare?.({ files: [soubor] })) {
+    try { await navigator.share({ files: [soubor] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(soubor); a.download = jmeno; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// Nahraná data projdou kontrolou, aby poškozený soubor nerozbil aplikaci.
+const cis0 = (x, max = 1e5) => Math.min(max, Math.max(0, Number(x) || 0));
+const jeDatum = (d) => /^\d{4}-\d\d-\d\d$/.test(d);
+function cisteJidlo(j) {
+  if (!j?.nazev || !j.id) return null;
+  const o = { id: String(j.id), nazev: String(j.nazev).slice(0, 80), kategorie: 'Moje', znacky: '' };
+  for (const k of V.ZIVINY) o[k] = cis0(j[k], 900);
+  o.porce = (Array.isArray(j.porce) ? j.porce : []).map((p) => ({ nazev: String(p.nazev || 'porce').slice(0, 30), g: cis0(p.g, 5000) })).filter((p) => p.g > 0);
+  if (!o.porce.length) o.porce = [{ nazev: '100 g', g: 100 }];
+  if (j.ml) o.ml = true;
+  return o;
+}
+function cistaData(d) {
+  const v = prazdna(), p = d.profil;
+  const vahy = (d.vahy || []).filter((x) => jeDatum(x.d) && x.kg >= 30 && x.kg <= 300)
+    .map((x) => Object.fromEntries(Object.entries(x).filter(([k, h]) => k === 'd' || (['kg', 'tuk', 'voda', 'svaly', 'kosti', 'visc'].includes(k) && Number.isFinite(h)))));
+  if (!vahy.length || !V.PRACE[p?.prace] || !['m', 'z'].includes(p.pohlavi) || !(p.rok > 1900) || !(p.vyska >= 120 && p.vyska <= 230)) throw 'Záloha je poškozená, chybí v ní profil nebo váha.';
+  v.profil = { jmeno: String(p.jmeno || '').slice(0, 40), pohlavi: p.pohlavi, rok: Number(p.rok), vyska: Number(p.vyska), prace: p.prace, tehotenstvi: !!p.tehotenstvi, sport: Object.fromEntries(Object.keys(V.SPORT).map((k) => [k, cis0(p.sport?.[k], 40)])) };
+  v.vahy = vahy;
+  const c = d.cil;
+  if (c && jeDatum(c.datum) && jeDatum(c.od?.d) && c.vaha > 30 && c.od.kg > 30) v.cil = { vaha: Number(c.vaha), datum: c.datum, od: { d: c.od.d, kg: Number(c.od.kg) }, mesicu: cis0(c.mesicu, 24) };
+  for (const [k, x] of Object.entries(d.dny || {})) {
+    if (!jeDatum(k)) continue;
+    const n = (v.dny[k] = { j: [], voda: cis0(x.voda), pohyb: [] });
+    for (const q of x.j || []) {
+      const o = { id: String(q.id || ''), nazev: String(q.nazev || '').slice(0, 80), g: cis0(q.g), chod: V.CHODY.some((z) => z.id === q.chod) ? q.chod : 'obed' };
+      for (const z of V.ZIVINY) o[z] = cis0(q[z]);
+      for (const z of ['bezG', 'ml']) if (q[z]) o[z] = true;
+      if (q.piti) o.piti = cis0(q.piti);
+      n.j.push(o);
+    }
+    for (const q of x.pohyb || []) n.pohyb.push({ nazev: String(q.nazev || '').slice(0, 40), min: cis0(q.min, 1440), kcal: cis0(q.kcal) });
+    if (x.cil?.kcal > 0) n.cil = Object.fromEntries(['kcal', 'b', 't', 's', 'v', 'vc', 'n', 'sul', 'voda'].map((z) => [z, cis0(x.cil[z])]));
+  }
+  v.moje = (d.moje || []).map(cisteJidlo).filter(Boolean);
+  v.oblibene = (d.oblibene || []).map(String);
+  v.korekce = d.korekce >= 0.85 && d.korekce <= 1.15 ? d.korekce : 1;
+  v.nast = { foto: d.nast?.foto !== false, model: F.MODELY[d.nast?.model] ? d.nast.model : prazdna().nast.model };
+  return v;
+}
+function vyberSoubor() {
+  const i = document.createElement('input');
+  i.type = 'file';
+  i.onchange = async () => {
+    try {
+      let d; try { d = JSON.parse(await i.files[0].text()); } catch { throw 'Tenhle soubor není záloha z aplikace Hubnutí.'; }
+      if (d?.typ === 'hubnuti-jidla') {
+        if (!data.profil) throw 'Nejdřív si vyplň profil, potom půjdou jídla nahrát.';
+        const nova = (d.moje || []).map(cisteJidlo).filter(Boolean);
+        data.moje = [...data.moje.filter((x) => !nova.some((n) => n.id === x.id)), ...nova];
+        uloz(); kresli(); hlaska(`Nahraná jídla: ${nova.length}`);
+      } else if (d?.typ === 'hubnuti-zaloha') {
+        const cista = cistaData(d.data);
+        const pouzij = () => { data = cista; uloz(); hlaska('Záloha je nahraná.'); };
+        if (data.profil) otevri(listPotvrd, { nadpis: 'Nahrát zálohu', text: 'Data v tomhle telefonu se nahradí daty ze zálohy.', tlacitko: 'Nahradit', ano: pouzij });
+        else { pouzij(); kresli(); }
+      } else throw 'Tenhle soubor není záloha z aplikace Hubnutí.';
+    } catch (e) { hlaska(typeof e === 'string' ? e : 'Soubor se nepovedlo přečíst.'); }
+  };
+  i.click();
+}
+
+// ---------- klepnutí ----------
+const novyChod = () => (datum === dnes() ? V.chodPodleHodiny(hodina()) : 'obed');
+const chodListu = () => [...listy].reverse().find((l) => l.s.chod)?.s.chod || novyChod();
+const poZapisu = (co) => {
+  uloz();
+  const zb = cileSPohybem(datum).kcal - V.soucet(den(datum).j).kcal;
+  hlaska(`${co} ${zb >= 0 ? `Zbývá ${f0(zb)} kcal.` : `Jsi ${f0(-zb)} kcal nad plánem.`}`);
+};
+const akce = {
+  zpet: () => zpet(),
+  zalozka: (x) => { zalozka = x; if (x === 'dnes') datum = dnes(); kresli(); scrollTo(0, 0); },
+  den: (x) => { const d = V.posunDen(datum, Number(x)); if (d <= dnes()) { datum = d; kresli(); } },
+  jineTipy: () => { michani++; kresli(); },
+  procTolik: () => otevri(listProc),
+  instalovat: async () => { const i = instalace; instalace = null; await i?.prompt(); kresli(); },
+  pridat: (x) => otevri(listPridat, { chod: x || novyChod(), q: '', kat: '' }),
+  kategorie: (x) => { stavListu().kat = x; kresliList(); },
+  detail: (x, el) => { const j = najdi(x); if (j) otevri(listDetail, { jidlo: j, g: Number(el.dataset.g), chod: el.dataset.chod || chodListu() }); },
+  uprav: (x) => {
+    const i = Number(x), p = den(datum).j[i];
+    if (p.bezG) return otevri(listRychle, { p, index: i, chod: p.chod });
+    const zdroj = najdi(p.id), jidlo = { id: p.id, nazev: p.nazev, ml: p.ml, kategorie: zdroj?.kategorie, porce: zdroj?.porce || [{ nazev: 'původní', g: p.g }] };
+    if (p.piti) jidlo.kategorie = 'Nápoje';
+    for (const k of V.ZIVINY) jidlo[k] = p.g ? (p[k] / p.g) * 100 : 0;
+    otevri(listDetail, { jidlo, g: p.g, chod: p.chod, index: i });
+  },
+  porce: (x) => { stavListu().g = Number(x); kresliList(true); },
+  gramy: (x) => { const s = stavListu(), k = s.g < 20 ? 1 : s.g < 100 ? 5 : s.g < 300 ? 10 : 50; s.g = Math.max(1, Math.round((s.g + Number(x) * k) * 10) / 10); kresliList(true); },
+  oblibene: () => { const id = stavListu().jidlo.id; data.oblibene = data.oblibene.includes(id) ? data.oblibene.filter((x) => x !== id) : [id, ...data.oblibene]; uloz(); kresliList(true); },
+  ulozDetail: () => {
+    const s = stavListu();
+    if (!(s.g > 0 && s.g <= 5000)) return hlaska('Zadej množství.');
+    if (s.ulozMoje && !najdi(s.jidlo.id)) data.moje.push(cisteJidlo(s.jidlo));
+    pridejPolozku(s.jidlo, s.g, s.chod);
+    const j = den(datum).j;
+    if (s.index !== undefined) j.splice(s.index, 1, j.pop());
+    poZapisu(s.index === undefined ? 'Přidáno.' : 'Uloženo.');
+    zpet();
+  },
+  smazPolozku: () => { den(datum).j.splice(stavListu().index, 1); poZapisu('Smazáno.'); zpet(); },
+  ulozChod: (x) => otevri(listUlozChod, { pol: den(datum).j.filter((p) => p.chod === x) }),
+  jakoVcera: (x) => { denKZapisu(datum).j.push(...den(V.posunDen(datum, -1)).j.filter((p) => p.chod === x).map((p) => ({ ...p }))); poZapisu('Přidáno.'); kresli(); },
+  rychle: () => otevri(listRychle, { chod: chodListu() }),
+  vlastni: (x) => otevri(listVlastni, { nazev: x, chod: listy.length ? chodListu() : '' }),
+  upravMoje: () => { const s = stavListu(); listy[listy.length - 1] = { pohled: listVlastni, s: { jidlo: najdi(s.jidlo.id), uprav: true } }; kresliList(); },
+  mojeUprav: (x) => otevri(listVlastni, { jidlo: najdi(x), uprav: true }),
+  smazMoje: () => { const id = stavListu().jidlo.id; data.moje = data.moje.filter((j) => j.id !== id); data.oblibene = data.oblibene.filter((x) => x !== id); uloz(); hlaska('Smazáno.'); zpet(); },
+  voda: (x) => { const d = denKZapisu(datum); d.voda = Math.max(0, (d.voda || 0) + Number(x)); uloz(); kresli(); },
+  pohyb: () => otevri(listPohyb),
+  smazPohyb: (x) => { denKZapisu(datum).pohyb.splice(Number(x), 1); uloz(); kresli(); },
+  vazeni: (x) => otevri(listVazeni, { v: x ? data.vahy.find((v) => v.d === x) : null }),
+  smazVazeni: () => { const d = stavListu().v.d; data.vahy = data.vahy.filter((v) => v.d !== d); uloz(); zpet(); },
+  rozsah: (x) => { rozsahVahy = Number(x); kresli(); },
+  cil: () => otevri(listCil),
+  zrusCil: () => { data.cil = null; uloz(); zpet(); },
+  bezpecneDatum: (x) => { data.cil.datum = V.posunDen(x, 1); uloz(); kresli(); hlaska('Cíl je posunutý.'); },
+  korekce: (x) => { data.korekce = Number(x); uloz(); kresli(); hlaska(`Plán je zpřesněný na ${f0(planTed().kcal)} kcal denně.`); },
+  profil: () => otevri(listProfil),
+  smazKlic: () => { localStorage.removeItem(KLIC_API); kresli(); hlaska('Klíč je odebraný.'); },
+  zalohovat: () => predejSoubor({ typ: 'hubnuti-zaloha', data }, `hubnuti-zaloha-${dnes()}.txt`),
+  sdiletJidla: () => predejSoubor({ typ: 'hubnuti-jidla', moje: data.moje }, 'hubnuti-moje-jidla.txt'),
+  importovat: vyberSoubor,
+  smazVse: () => otevri(listPotvrd, { nadpis: 'Smazat všechna data', text: 'Smaže se profil, deník, váha i moje jídla. Vrátit to půjde jen ze zálohy.', tlacitko: 'Smazat všechno', ano: () => { localStorage.removeItem(KLIC); localStorage.removeItem(KLIC_API); data = prazdna(); zalozka = 'dnes'; } }),
+  potvrdit: () => { stavListu().ano(); zpet(); },
+  kod: () => otevri(listKod, { chod: chodListu() }),
+  foto: () => otevri(listFoto, { chod: chodListu() }),
+  fotoApi: async () => {
+    const s = stavListu();
+    s.pozn = $('#fotoPozn').value.trim(); s.pracuje = true; s.chyba = ''; kresliList();
+    try { fotoVysledek(s, await F.rozpoznej({ url: s.url, poznamka: s.pozn, klic: localStorage.getItem(KLIC_API), model: data.nast.model })); }
+    catch (e) { s.pracuje = false; s.chyba = e.message; }
+    if (stavListu() === s) kresliList();
+  },
+  fotoSdilet: async () => {
+    const s = stavListu();
+    s.pozn = $('#fotoPozn').value.trim();
+    const text = F.textProClaude(s.pozn), soubor = new File([s.blob], 'jidlo.jpg', { type: 'image/jpeg' });
+    const kopie = navigator.clipboard?.writeText(text).catch(() => {});
+    if (navigator.canShare?.({ files: [soubor] })) {
+      try { await navigator.share({ files: [soubor], text }); } catch (e) { if (e.name !== 'AbortError') hlaska('Sdílení se nepovedlo.'); }
+    } else { await kopie; hlaska('Zadání je zkopírované. Otevři Claude, vlož ho a přidej fotku.'); }
+  },
+  fotoVloz: async () => {
+    try { zpracujText(await navigator.clipboard.readText()); }
+    catch { stavListu().chyba = 'Schránku se nepovedlo přečíst. Použij „Vložit ručně“.'; kresliList(true); }
+  },
+  fotoText: () => zpracujText($('#fotoText').value),
+  fotoSmaz: (x) => { stavListu().jidla.splice(Number(x), 1); kresliList(true); },
+  fotoUloz: () => {
+    const s = stavListu(), j = s.jidla.filter((x) => x.g > 0);
+    if (!j.length) return hlaska('Zadej množství.');
+    for (const x of j) pridejPolozku({ ...x, id: 'foto:' + x.nazev }, x.g, s.chod);
+    poZapisu('Přidáno.'); zpet(listy.length);
+  },
+};
+function zpracujText(t) {
+  const s = stavListu();
+  try { fotoVysledek(s, F.prectiOdpoved(t)); } catch (e) { s.chyba = e.message; }
+  kresliList();
+}
+
+// ---------- formuláře ----------
+const formulare = {
+  uvod(fd) {
+    const p = ctiProfil(fd), v = ctiVazeni(fd, dnes()), c = ctiCil(fd, v.kg, p.vyska);
+    data.profil = p; data.vahy = [v]; data.cil = c; uloz();
+    navigator.storage?.persist?.();
+    kresli(); scrollTo(0, 0); otevri(listProc);
+  },
+  profil(fd) { data.profil = ctiProfil(fd); uloz(); hlaska('Uloženo.'); zpet(); },
+  cil(fd) { const c = ctiCil(fd, kg(), data.profil.vyska); if (!c) throw 'Napiš, kolik kg chceš zhubnout.'; data.cil = c; uloz(); hlaska('Cíl je uložený.'); zpet(); },
+  vazeni(fd) {
+    const d = fd.get('d'), puv = stavListu().v;
+    if (!jeDatum(d) || d > dnes()) throw 'Zkontroluj datum.';
+    const v = ctiVazeni(fd, d);
+    data.vahy = [...data.vahy.filter((x) => x.d !== d && x.d !== puv?.d), v]; uloz();
+    hlaska(`Uloženo. Trend je ${f1(kg())} kg.`); zpet();
+  },
+  pohyb(fd) {
+    const [nazev, met] = V.POHYB[Number(fd.get('co'))], min = cislo(fd.get('min'));
+    if (!(min > 0 && min <= 900)) throw 'Zkontroluj minuty.';
+    const k = V.spaleno(met, min, kg());
+    denKZapisu(datum).pohyb.push({ nazev, min, kcal: k }); uloz(); hlaska(`${nazev}: spáleno asi ${f0(k)} kcal.`); zpet();
+  },
+  rychle(fd) {
+    const s = stavListu(), k = cislo(fd.get('kcal'));
+    if (!(k >= 0 && k <= 6000)) throw 'Zkontroluj kalorie.';
+    const p = { ...V.soucet([]), ...(s.p || {}), id: 'rychle', nazev: String(fd.get('nazev')).trim() || 'Jídlo', g: 100, bezG: true, chod: s.chod, kcal: k };
+    for (const x of ['b', 's', 't']) p[x] = cis0(cislo(fd.get(x)), 1000);
+    const j = denKZapisu(datum).j;
+    if (s.index === undefined) j.push(p); else j[s.index] = p;
+    poZapisu('Uloženo.'); zpet(s.index === undefined ? listy.length : 1);
+  },
+  vlastni(fd) {
+    const s = stavListu(), o = { id: s.uprav ? s.jidlo.id : 'moje:' + Date.now(), nazev: String(fd.get('nazev')).trim(), kategorie: 'Moje', znacky: s.jidlo?.znacky || '' };
+    if (!o.nazev) throw 'Napiš název.';
+    const max = { kcal: 900, sul: 100 };
+    for (const k of ['kcal', 'b', 's', 'c', 't', 'n', 'v', 'sul']) {
+      o[k] = cislo(fd.get(k)) || 0;
+      if (o[k] < 0 || o[k] > (max[k] || 100)) throw 'Zkontroluj hodnoty, mají být na 100 g.';
+    }
+    if (!o.kcal && cislo(fd.get('kcal')) === null) throw 'Napiš kalorie na 100 g.';
+    if (o.c > o.s + 0.1 || o.n > o.t + 0.1) throw 'Cukry nemůžou být víc než sacharidy a nasycené tuky víc než tuky.';
+    o.vc = fd.get('sladke') ? (s.jidlo?.vc > 0 && s.jidlo.c === o.c ? s.jidlo.vc : o.c) : 0;
+    const g = cislo(fd.get('porceG'));
+    if (!(g > 0 && g <= 5000)) throw 'Zkontroluj gramy porce.';
+    o.porce = [{ nazev: String(fd.get('porceNazev')).trim() || 'porce', g }, ...(s.jidlo?.porce || []).slice(1)];
+    if (g !== 100 && !o.porce.some((p) => p.g === 100)) o.porce.push({ nazev: '100 g', g: 100 });
+    data.moje = [o, ...data.moje.filter((x) => x.id !== o.id)]; uloz();
+    if (s.uprav || !s.chod) { hlaska('Uloženo.'); return zpet(); }
+    listy[listy.length - 1] = { pohled: listDetail, s: { jidlo: o, g, chod: s.chod } }; kresliList();
+  },
+  ulozChod(fd) {
+    const pol = stavListu().pol, g = pol.reduce((a, p) => a + p.g, 0), z = V.soucet(pol), nazev = String(fd.get('nazev')).trim();
+    if (!nazev) throw 'Napiš název.';
+    const o = { id: 'moje:' + Date.now(), nazev, kategorie: 'Moje', znacky: '', porce: [{ nazev: 'celá porce', g: Math.round(g) }, { nazev: 'půl porce', g: Math.round(g / 2) }] };
+    for (const k of V.ZIVINY) o[k] = (z[k] / g) * 100;
+    data.moje.unshift(o); uloz(); hlaska('Uloženo mezi moje jídla.'); zpet();
+  },
+  kod(fd) { const k = String(fd.get('kod')).replace(/\D/g, ''); if (k.length < 8) throw 'Kód má 8 až 13 číslic.'; hledejKod(k, stavListu()); },
+  klic(fd) {
+    const k = String(fd.get('klic')).trim();
+    if (k && !k.startsWith('sk-ant-')) throw 'Klíč má začínat sk-ant-.';
+    if (k) localStorage.setItem(KLIC_API, k);
+    data.nast.model = fd.get('model'); uloz(); kresli(); hlaska('Uloženo.');
+  },
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (el && !el.disabled) akce[el.dataset.a]?.(el.dataset.x, el);
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target, ch = $('.chyba[hidden], .chyba.form', f);
+  try { formulare[f.dataset.f](new FormData(f)); }
+  catch (x) {
+    const t = typeof x === 'string' ? x : 'Něco se nepovedlo. Zkus to znovu.';
+    if (typeof x !== 'string') console.error(x);
+    if (ch) { ch.hidden = false; ch.classList.add('form'); ch.textContent = t; ch.scrollIntoView({ block: 'center' }); } else hlaska(t);
+  }
+});
+document.addEventListener('input', (e) => {
+  const t = e.target, s = stavListu();
+  if (t.id === 'hledat') { s.q = t.value.trim(); $('#vysledky').innerHTML = vysledky(s).t; }
+  else if (t.id === 'gramy') { s.g = Math.min(5000, Math.max(0, cislo(t.value) || 0)); $('#hodnoty').innerHTML = hodnotyDetailu(s).t; }
+  else if (t.dataset.g !== undefined && s?.jidla) {
+    const j = s.jidla[Number(t.dataset.g)]; j.g = cis0(cislo(t.value), 5000);
+    $('#fk' + t.dataset.g).textContent = f0((j.kcal * j.g) / 100) + ' kcal'; $('#fotoSoucet').innerHTML = fotoSoucet(s).t;
+  } else if (t.closest('form[data-f=cil]')) nahledCile();
+});
+document.addEventListener('change', async (e) => {
+  const t = e.target, s = stavListu();
+  if (t.dataset.z === 'chod') { s.chod = t.value; const h = $('#hodnoty'); if (h) h.innerHTML = hodnotyDetailu(s).t; }
+  else if (t.dataset.z === 'fotoZap') { data.nast.foto = t.checked; uloz(); kresli(); }
+  else if (t.dataset.foto !== undefined && t.files[0]) {
+    try { Object.assign(s, await F.zmensi(t.files[0]), { chyba: '', jidla: null }); }
+    catch { s.chyba = 'Tuhle fotku nejde otevřít. Zkus ji vyfotit přímo odsud.'; }
+    if (stavListu() === s) kresliList();
+  }
+});
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalace = e; if (!listy.length && data.profil) kresli(); });
+addEventListener('appinstalled', () => { instalace = null; if (!listy.length) kresli(); });
+let videnyDen = dnes();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !data.profil) return;
+  if (videnyDen !== dnes()) { if (datum === videnyDen) datum = dnes(); videnyDen = dnes(); }
+  if (!listy.length) kresli();
+});
+
+history.replaceState({ h: 0 }, '');
+kresli();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

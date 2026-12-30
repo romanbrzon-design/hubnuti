@@ -2,7 +2,7 @@
   color-scheme: light;
   --poz: #f2f5f0; --karta: #ffffff; --ink: #18211b; --ink2: #5b675f; --linka: #dfe5dd; --jemna: #eaf0e8;
   --hl: #1d7446; --na-hl: #ffffff; --hl-jemna: #e0efe4;
-  --rada1: #257de0; --rada2: #f47230; --rada3: #00b894;
+  --rada1: #257de0; --rada2: #f47230; --rada3: #00b894; --rada4: #8a5cd6;
   --pozor: #8a5300; --pozor-poz: #fdf0d8; --ne: #b3261e; --ne-poz: #fbe5e3;
   --r: 18px;
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -12,7 +12,7 @@
     color-scheme: dark;
     --poz: #111613; --karta: #1b221d; --ink: #edf2ed; --ink2: #a3afa6; --linka: #2f3932; --jemna: #252e28;
     --hl: #58c98a; --na-hl: #0c2416; --hl-jemna: #1f3829;
-    --rada1: #338ced; --rada2: #e76624; --rada3: #00a888;
+    --rada1: #338ced; --rada2: #e76624; --rada3: #00a888; --rada4: #9085e9;
     --pozor: #f4c069; --pozor-poz: #3a2d14; --ne: #ff9d94; --ne-poz: #42201d;
   }
 }
@@ -52,7 +52,7 @@ a.tl { text-decoration: none; color: inherit; }
 .pruh { height: 12px; border-radius: 6px; background: var(--jemna); overflow: hidden; margin: 12px 0 8px; }
 .pruh i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--hl); }
 .pruh.pres i { background: var(--ne); }
-.makra { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+.makra { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
 .makra .pruh { height: 7px; margin: 5px 0 4px; }
 .makra b { font-size: 1.1rem; }
 .makra .nazev { font-size: .85rem; color: var(--ink2); }

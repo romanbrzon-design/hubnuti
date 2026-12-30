@@ -224,7 +224,7 @@ function popisPlanu(p, cil) {
 
 // ---------- Dnes ----------
 const pruh = (x, z) => html`<div class="pruh ${x > z * 1.03 ? 'pres' : ''}"><i style="width:${Math.min(100, z ? (x / z) * 100 : 0)}%"></i></div>`;
-const makro = (nazev, x, z, barva) => html`<div><div class="nazev">${nazev}</div><b class="cisla">${f0(x)}</b> <small class="cisla">/ ${f0(z)} g</small><div class="pruh"><i style="width:${Math.min(100, (x / z) * 100)}%;background:var(--${barva})"></i></div></div>`;
+const makro = (nazev, x, z, barva, mez = '') => html`<div><div class="nazev">${nazev}</div><b class="cisla">${f0(x)}</b> <small class="cisla">/ ${mez}${f0(z)} g</small><div class="pruh"><i style="width:${Math.min(100, (x / z) * 100)}%;background:var(--${barva})"></i></div></div>`;
 
 function obrDnes() {
   const d = den(datum), c = cileSPohybem(datum), s = V.soucet(d.j), jeDnes = datum === dnes();
@@ -244,9 +244,8 @@ function obrDnes() {
     </div>
     ${pruh(s.kcal, c.kcal)}
     <small class="cisla">Snědeno ${f0(s.kcal)} z ${f0(c.kcal)} kcal${bonus > 0 && `, z toho ${f0(bonus)} za pohyb`}</small>
-    <div class="makra">${makro('Bílkoviny', s.b, c.b, 'rada1')}${makro('Sacharidy', s.s, c.s, 'rada2')}${makro('Tuky', s.t, c.t, 'rada3')}</div>
-    <details><summary>Vláknina, cukr, sůl</summary><div class="meze cisla">
-      <div><span>Vláknina</span><span>${f0(s.v)} / aspoň ${c.v} g</span></div>
+    <div class="makra">${makro('Bílkoviny', s.b, c.b, 'rada1')}${makro('Sacharidy', s.s, c.s, 'rada2')}${makro('Tuky', s.t, c.t, 'rada3')}${makro('Vláknina', s.v, c.v, 'rada4', 'aspoň ')}</div>
+    <details><summary>Cukr, nasycené tuky, sůl</summary><div class="meze cisla">
       <div><span>Přidaný cukr</span><span>${f0(s.vc)} / max ${c.vc} g</span></div>
       <div><span>Nasycené tuky</span><span>${f0(s.n)} / max ${c.n} g</span></div>
       <div><span>Sůl</span><span>${f1(s.sul)} / max ${c.sul} g</span></div>
@@ -441,7 +440,7 @@ const listFoto = (s) => {
 function fotoSoucet(s) {
   const z = V.soucet(s.jidla.map((j) => V.zGramu(j, j.g))), c = cileSPohybem(datum), zb = c.kcal - V.soucet(den(datum).j).kcal;
   return html`<section class="karta"><div class="radek mezi"><h2>Celkem</h2><b class="cisla">${f0(z.kcal)} kcal</b></div>
-    <small class="cisla">Bílkoviny ${f0(z.b)} g, sacharidy ${f0(z.s)} g (cukry ${f0(z.c)} g), tuky ${f0(z.t)} g</small>
+    <small class="cisla">Bílkoviny ${f0(z.b)} g, sacharidy ${f0(z.s)} g (cukry ${f0(z.c)} g), tuky ${f0(z.t)} g, vláknina ${f0(z.v)} g</small>
     <div class="rada ${z.kcal > zb ? 'ne' : 'ano'}">${z.kcal > zb ? (zb > 50 ? `Celé se to nevejde, je to o ${f0(z.kcal - zb)} kcal víc. Sněz asi ${Math.max(5, Math.floor((zb / z.kcal) * 20) * 5)} % porce.` : 'Dnešní kalorie už máš vyčerpané.') : `Vejde se. Potom ti zbude ${f0(zb - z.kcal)} kcal.`}</div></section>`;
 }
 function fotoVysledek(s, r) { Object.assign(s, { jidla: r.jidla, poznamka: r.poznamka, chyba: '' }); }

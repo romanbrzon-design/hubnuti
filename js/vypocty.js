@@ -18,7 +18,7 @@ export const SPORT = {
 };
 
 export const POHYB = [
-  ['Rychlá chůze', 4.3], ['Procházka', 3], ['Turistika do kopce', 6], ['Kolo volně', 5], ['Kolo svižně', 8],
+  ['Rychlá chůze', 4.8], ['Procházka', 3.5], ['Turistika do kopce', 6], ['Kolo volně', 5], ['Kolo svižně', 8],
   ['Běh', 9.5], ['Plavání', 6], ['Posilovna', 5], ['Fotbal, florbal', 8], ['Tenis, badminton', 6.5],
   ['Lyžování', 6], ['Tanec', 5], ['Práce na zahradě', 4], ['Úklid', 3.3], ['Odhazování sněhu', 6],
 ];
@@ -103,6 +103,12 @@ export function posledniTuk(vahy) {
 export const minimumKcal = (pohlavi) => (pohlavi === 'm' ? 1500 : 1200);
 export const nejnizsiVaha = (vyska) => Math.ceil(18.5 * (vyska / 100) ** 2 * 10) / 10;
 
+// Klidné tempo: nejvýš 0,5 % váhy a 0,5 kg týdně a pětina výdeje. Kdo už má zdravou váhu, má hubnout ještě pomaleji.
+export function klidnySchodek(profil, kg, tdee) {
+  const s = Math.min(0.005 * kg, 0.5) * KCAL_NA_KG / 7;
+  return Math.max(0, Math.min(s, 0.2 * tdee, tdee - minimumKcal(profil.pohlavi)) * (bmi(kg, profil.vyska) < 25 ? 0.7 : 1));
+}
+
 // Vrátí denní příjem a jestli se cíl do zadaného data dá bezpečně stihnout.
 export function plan(profil, cil, kg, tuk, dnes, korekce = 1) {
   const vydej = celkovyVydej(profil, kg, tuk, dnes, korekce);
@@ -126,6 +132,13 @@ export function plan(profil, cil, kg, tuk, dnes, korekce = 1) {
   }
   v.kcal = Math.round((tdee - v.schodek) / 10) * 10;
   v.tydne = (v.schodek * 7) / KCAL_NA_KG;
+  const klid = klidnySchodek(profil, kg, tdee);
+  v.klidneDatum = zbyva > 0.2 && klid > 50 ? posunDen(dnes, Math.ceil((zbyva * KCAL_NA_KG) / klid)) : null;
+  // Hodnocení tempa u cíle, který se stihnout dá: klidne / svizne / rychle a termín, kdy by to šlo v klidu.
+  if (v.stav === 'stiha') {
+    v.tempo = v.schodek <= klid * 1.02 ? 'klidne' : v.schodek <= klid * 1.5 ? 'svizne' : 'rychle';
+    v.podil = (zbyva / kg) * 100;
+  }
   return v;
 }
 
@@ -133,7 +146,8 @@ export function ziviny(profil, kg, kcal) {
   // Bílkoviny 1,4 g/kg; u velké nadváhy se počítá jen z váhy při BMI 27,5, tuk bílkoviny nepotřebuje.
   const ref = Math.min(kg, 27.5 * (profil.vyska / 100) ** 2);
   const b = Math.round(Math.min(1.4 * ref, (0.3 * kcal) / 4));
-  const t = Math.round((0.3 * kcal) / 9);
+  // Tuky 30 % energie; při malém příjmu ustoupí (nejníž na 25 %), ať sacharidy neklesnou pod 45 %.
+  const t = Math.round((Math.min(0.3, 0.55 - (4 * b) / kcal) * kcal) / 9);
   return {
     kcal, b, t,
     s: Math.round((kcal - 4 * b - 9 * t) / 4),
@@ -147,6 +161,16 @@ export function ziviny(profil, kg, kcal) {
 
 // Pohyb navíc: přičte se jen polovina, protože spálené kalorie se běžně přeceňují.
 export const spaleno = (met, minuty, kg) => Math.round((met - 1) * kg * (minuty / 60));
+// Výdej při chůzi po rovině podle rychlosti (Compendium of Physical Activities 2024). Bez rychlosti běžná procházka.
+const CHUZE = [[2.8, 2.3], [3.5, 2.8], [4, 3], [5, 3.8], [6, 4.8], [6.8, 5.5], [7.6, 7], [8.4, 8.5]];
+export function metChuze(kmh) {
+  if (!(kmh > 0)) return 3.5;
+  const i = CHUZE.findIndex(([v]) => kmh <= v);
+  if (i === 0) return CHUZE[0][1];
+  if (i < 0) return CHUZE[CHUZE.length - 1][1];
+  const [a, x] = CHUZE[i - 1], [b, y] = CHUZE[i];
+  return x + ((y - x) * (kmh - a)) / (b - a);
+}
 export const bonusZaPohyb = (pohyb = []) => Math.round(pohyb.reduce((a, p) => a + p.kcal, 0) / 2);
 
 // ---------- jídlo ----------

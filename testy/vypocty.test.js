@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as V from '../js/vypocty.js';
+import * as CH from '../js/chuze.js';
 import { JIDLA, hledej } from '../js/databaze.js';
 
 const D = '2027-01-01';
@@ -38,10 +39,11 @@ test('těhotenství a děti bez schodku', () => {
   assert.equal(V.plan({ ...muz, rok: 2012 }, { vaha: 60, datum: '2027-07-01' }, 70, null, D).schodek, 0);
 });
 test('živiny dají dohromady cílové kalorie a drží se v doporučeném rozmezí', () => {
-  for (const [pr, kg, kcal] of [[muz, 90, 2350], [muz, 140, 2400], [zena, 60, 1300], [zena, 95, 1500]]) {
+  for (const [pr, kg, kcal] of [[muz, 90, 2350], [muz, 140, 2400], [zena, 60, 1300], [zena, 95, 1500], [zena, 75, 1200], [zena, 55, 1250]]) {
     const z = V.ziviny(pr, kg, kcal);
     assert.ok(Math.abs(4 * z.b + 4 * z.s + 9 * z.t - kcal) < 8);
-    assert.ok(4 * z.s / kcal >= 0.4 && 4 * z.s / kcal <= 0.6, `sacharidy ${4 * z.s / kcal}`);
+    assert.ok(4 * z.s / kcal >= 0.445 && 4 * z.s / kcal <= 0.6, `sacharidy ${4 * z.s / kcal}`);
+    assert.ok(9 * z.t / kcal >= 0.24 && 9 * z.t / kcal <= 0.31);
   }
 });
 test('datum přes letní čas a konec roku', () => {
@@ -98,4 +100,37 @@ test('hledání bez háčků a po částech slov', () => {
   assert.equal(hledej('svickova', JIDLA)[0].nazev, 'Svíčková na smetaně s knedlíkem');
   assert.ok(hledej('riz bram', JIDLA).some((j) => j.nazev === 'Smažený řízek s bramborem'));
   assert.equal(hledej('xyzq', JIDLA).length, 0);
+});
+test('tempo cíle: stejných 5 kg za 3 měsíce je pro někoho v pohodě a pro někoho moc', () => {
+  const datum = '2027-04-01', t = (pr, kg, kolik = 5) => V.plan(pr, { vaha: kg - kolik, datum }, kg, null, D);
+  assert.equal(t(muz, 95).tempo, 'klidne');
+  assert.equal(t(zena, 75).tempo, 'svizne');
+  assert.equal(t(zena, 60).tempo, 'rychle');
+  assert.equal(t(muz, 95, 9).tempo, 'svizne');
+  assert.equal(t(muz, 95, 20).stav, 'moc-rychle');
+  for (const [pr, kg, kolik] of [[muz, 95, 9], [zena, 75, 5], [zena, 60, 5]]) {
+    const p = t(pr, kg, kolik), q = V.plan(pr, { vaha: kg - kolik, datum: p.klidneDatum }, kg, null, D);
+    assert.equal(q.tempo, 'klidne');
+  }
+});
+test('chůze: výdej roste s rychlostí', () => {
+  assert.equal(V.metChuze(0), 3.5);
+  assert.equal(V.metChuze(5), 3.8);
+  assert.equal(V.metChuze(20), 8.5);
+  for (let v = 1; v < 9; v += 0.1) assert.ok(V.metChuze(v + 0.1) >= V.metChuze(v));
+});
+test('procházka: měření, stání, zhasnutý displej a skok polohy', () => {
+  const krok = 1.4 / 111195;   // 1,4 m na sever
+  const jdi = (p, od, s, lat, v = 1) => { for (let i = 0; i <= s; i += 5) p = CH.pridejPolohu(p, { lat: lat + krok * i * v, lon: 16, acc: 12, t: (od + i) * 1000 }); return p; };
+  let p = jdi({ od: 0, m: 0, s: 0 }, 1, 600, 49);
+  assert.ok(Math.abs(CH.rychlost(p) - 5.04) < 0.15, CH.rychlost(p));
+  const m = p.m;
+  p = jdi(p, 1801, 300, 49.02);                    // 20 minut tma, mezitím ušel dál
+  assert.ok(Math.abs(p.m - m - 420) < 25 && Math.abs(p.s - 900) < 1);
+  assert.ok(Math.abs(CH.rychlost(p) - 5.04) < 0.2);
+  const stoji = jdi({ od: 0, m: 0, s: 0 }, 1, 600, 49, 0);
+  assert.equal(stoji.m, 0); assert.equal(CH.rychlost(stoji), null);
+  const skok = CH.pridejPolohu(p, { lat: 49.5, lon: 16, acc: 10, t: p.fix + 5000 });
+  assert.equal(skok.m, p.m);
+  assert.equal(CH.pridejPolohu(p, { lat: 49.5, lon: 16, acc: 500, t: p.fix + 5000 }), p);
 });

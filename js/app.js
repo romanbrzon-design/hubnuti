@@ -1,6 +1,7 @@
 import * as V from './vypocty.js';
 import { JIDLA, KATEGORIE, hledej } from './databaze.js';
 import * as F from './foto.js';
+import * as CH from './chuze.js';
 
 // ---------- pomůcky ----------
 class Html { constructor(t) { this.t = t; } toString() { return this.t; } }
@@ -197,10 +198,22 @@ function ctiCil(fd, vaha, vyska) {
   return { vaha: cil, datum: V.denText(konec), od: { d: dnes(), kg: Math.round(vaha * 10) / 10 }, mesicu: m };
 }
 
+function tempoCile(p) {
+  const pct = `${f1((p.tydne / p.kg) * 100)} % váhy`, klid = p.klidneDatum && `V klidu to vyjde do ${datumCesky(p.klidneDatum, true)}.`;
+  const zdrava = V.bmi(p.kg, data.profil.vyska) < 25;
+  const [typ, text] = {
+    klidne: ['ano', `Tempo je v pohodě. ${pct} týdně tělo zvládne a váha se líp udrží.`],
+    svizne: ['pozor', `Jde to, ale je to svižnější tempo (${pct} týdně). Hlídej bílkoviny a posiluj, ať neubývají svaly. ${klid || ''}`],
+    rychle: ['pozor', `Tohle je na hraně, ${pct} týdně. Budeš mít hlad a ubývat můžou i svaly. Radši si dej delší termín. ${klid || ''}`],
+  }[p.tempo];
+  return html`<div class="rada ${typ}">${text}</div>
+    ${zdrava && html`<p style="margin-top:8px"><small>Zdravou váhu už máš, proto počítám s pomalejším tempem než u nadváhy.</small></p>`}
+    ${p.podil > 10 && html`<p style="margin-top:8px"><small>Je to ${f0(p.podil)} % tvojí váhy. Rozděl si to na menší kroky, i prvních 5 až 10 % zdraví hodně pomůže.</small></p>`}`;
+}
 function popisPlanu(p, cil) {
   const texty = {
-    stiha: () => html`<p>Do ${datumCesky(cil.datum, true)} zhubneš na ${f1(cil.vaha)} kg, asi ${f0(p.tydne * 1000)} g týdně.</p>`,
-    'moc-rychle': () => html`<div class="rada pozor">Do ${datumCesky(cil.datum, true)} to zdravě nejde. Plán je proto omezený na bezpečné tempo${p.datum && html`, na ${f1(cil.vaha)} kg se dostaneš kolem ${datumCesky(p.datum, true)}`}.</div>`,
+    stiha: () => html`<p>Do ${datumCesky(cil.datum, true)} zhubneš na ${f1(cil.vaha)} kg, asi ${f0(p.tydne * 1000)} g týdně.</p>${tempoCile(p)}`,
+    'moc-rychle': () => html`<div class="rada pozor">Do ${datumCesky(cil.datum, true)} to zdravě nejde. Rychlejší hubnutí bere svaly, zvyšuje riziko žlučových kamenů a kila se snáz vrátí. Plán je proto omezený na bezpečné tempo${p.datum && html`, na ${f1(cil.vaha)} kg se dostaneš kolem ${datumCesky(p.datum, true)}`}.${p.klidneDatum && ` V klidu to vyjde do ${datumCesky(p.klidneDatum, true)}.`}</div>`,
     'po-terminu': () => html`<div class="rada pozor">Termín cíle už uplynul. Zatím jedeme mírným tempem, nastav si nové datum.</div>`,
     splneno: () => html`<div class="rada ano">Cíl je splněný. Teď tolik, aby sis váhu udržel${data.profil.pohlavi === 'z' ? 'a' : ''}.</div>`,
     'bez-hubnuti': () => html`<div class="rada pozor">V dospívání, těhotenství a při kojení aplikace hubnutí nepočítá, jen udržení váhy. Poraď se s lékařem.</div>`,
@@ -249,6 +262,8 @@ function obrDnes() {
   <section class="karta">
     <div class="radek"><div class="roste"><h2>Pohyb navíc</h2><small>Jen to, co není v běžném týdnu v profilu</small></div>
     <button class="kulate" data-a="pohyb" aria-label="Přidat pohyb">${ik('plus')}</button></div>
+    ${CH.bezi() ? html`<button class="tl hlavni siroke" style="margin-top:10px" data-a="prochazka">Procházka běží, <span data-chuze="min">${f0(CH.minuty(CH.bezi()))}</span> min</button>`
+      : jeDnes && html`<button class="tl siroke" style="margin-top:10px" data-a="zacniChuzi">Začít procházku</button>`}
     ${(d.pohyb || []).map((p, i) => html`<div class="polozka"><div class="roste">${p.nazev}<small>${p.min} min</small></div><span class="cisla">${p.kcal} kcal</span><button class="odkaz" data-a="smazPohyb" data-x="${i}">Smazat</button></div>`)}
   </section>
   <div class="pridat">
@@ -479,6 +494,41 @@ const listPohyb = () => ({
     ${pole('min', 'Kolik minut', '', 'required placeholder="např. 45"')}</section><p><small>K jídlu se přičte jen polovina spálených kalorií, protože se běžně přeceňují.</small></p>
     <p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button></form>`,
 });
+// ---------- procházka ----------
+const kcalChuze = (min, km) => V.spaleno(V.metChuze(km > 0 && min > 0 ? km / (min / 60) : 0), min, kg());
+function mereniChuze() {
+  const p = CH.bezi(), min = CH.minuty(p), v = CH.rychlost(p), km = v ? (v * min) / 60 : 0;
+  return { min, v, km, kcal: kcalChuze(min, km) };
+}
+const obsahChuze = () => {
+  const m = mereniChuze();
+  return html`<div class="stat cisla"><div><small>Čas</small><b>${f0(m.min)} min</b></div><div><small>Vzdálenost</small><b>${m.v ? `${f1(m.km)} km` : '–'}</b></div><div><small>Spáleno asi</small><b>${f0(m.kcal)} kcal</b></div></div>
+    <p style="margin-top:12px"><small>${CH.chybaPolohy || (m.v ? `Rychlost ${f1(m.v)} km/h.` : 'Rychlost ukážu po pár minutách chůze venku.')}</small></p>`;
+};
+const listChuze = () => ({
+  nadpis: 'Procházka',
+  telo: html`<section class="karta" id="chuze">${CH.bezi() && obsahChuze()}</section>
+    <button class="tl siroke" data-a="doKapsy">Dát do kapsy</button>
+    <p style="margin-top:10px"><small>Displej zčerná, ale zůstane zapnutý, jinak telefon polohu nepustí. Když ho zhasneš, čas poběží dál a rychlost se vezme z toho, co se stihlo změřit.</small></p>
+    <button class="tl hlavni siroke" data-a="konecChuze">Ukončit procházku</button>`,
+});
+const listKonecChuze = (s) => ({
+  nadpis: 'Konec procházky',
+  telo: html`<form data-f="chuze"><section class="karta"><div class="dva">${pole('min', 'Minut', f0(s.min).replace(/\s/g, ''), 'required')}${pole('km', 'Kilometrů', s.km ? naInput(Math.round(s.km * 10) / 10) : '', 'placeholder="nevím"')}</div>
+    <p><small>${s.km ? 'Vzdálenost je odhad z polohy, můžeš ji opravit.' : 'Vzdálenost se nezměřila. Když ji znáš z map nebo hodinek, dopiš ji, výpočet bude přesnější.'}</small></p><div id="chuzeKcal">${souhrnChuze(s.min, s.km)}</div></section>
+    <p class="chyba" hidden></p><button class="tl hlavni siroke">Uložit</button><button type="button" class="tl siroke nebezpeci" style="margin-top:12px" data-a="zahodChuzi">Zahodit</button></form>`,
+});
+function souhrnChuze(min, km) {
+  const k = kcalChuze(min || 0, km || 0);
+  return html`<div class="radek mezi"><span>Spáleno navíc asi</span><b class="cisla">${f0(k)} kcal</b></div><small>K dnešnímu jídlu se přičte ${f0(k / 2)} kcal, tedy polovina, protože se spálené kalorie běžně přeceňují.</small>`;
+}
+function obnovChuzi() {
+  if (!CH.bezi() || document.hidden) return;
+  const c = $('#chuze'), m = $('[data-chuze=min]');
+  if (c) c.innerHTML = obsahChuze().t;
+  if (m) m.textContent = f0(CH.minuty(CH.bezi()));
+}
+setInterval(obnovChuzi, 5000);
 const listVazeni = (s) => ({
   nadpis: s.v ? 'Upravit vážení' : 'Zapsat váhu',
   telo: html`<form data-f="vazeni"><section class="karta"><div class="dva">${pole('kg', 'Váha (kg)', naInput(s.v?.kg), 'required')}
@@ -519,7 +569,7 @@ const listProc = () => {
     </section>${popisPlanu(p, data.cil)}
     <section class="karta" style="margin-top:12px"><h2>Živiny na den</h2>
       ${r('Bílkoviny', c.b + ' g', '1,4 g na kg váhy, při hubnutí chrání svaly')}
-      ${r('Tuky', c.t + ' g', '30 % energie; doporučení EFSA je 20 až 35 %')}
+      ${r('Tuky', c.t + ' g', `${f0((900 * c.t) / c.kcal)} % energie; doporučení EFSA je 20 až 35 %`)}
       ${r('Sacharidy', c.s + ' g', `zbytek, ${f0((400 * c.s) / c.kcal)} % energie; doporučení EFSA je 45 až 60 %`)}
       ${r('Vláknina', 'aspoň 25 g', 'EFSA i WHO')}
       ${r('Přidaný cukr', 'max ' + c.vc + ' g', 'WHO: pod 10 % energie')}
@@ -627,7 +677,7 @@ function obrProfil() {
   return html`<h1>${p.jmeno || 'Profil'}</h1>
   <section class="karta"><div class="radek mezi"><h2>Cíl</h2><button class="odkaz" data-a="cil">Změnit</button></div>
     ${popisPlanu(pl, data.cil)}<div class="radek mezi" style="margin-top:10px"><span>Denní příjem</span><b class="cisla">${f0(pl.kcal)} kcal</b></div>
-    ${pl.stav === 'moc-rychle' && pl.datum && html`<button class="tl siroke" style="margin-top:10px" data-a="bezpecneDatum" data-x="${pl.datum}">Posunout cíl na ${datumCesky(pl.datum, true)}</button>`}</section>
+    ${(pl.stav === 'moc-rychle' || pl.tempo === 'rychle') && pl.klidneDatum && html`<button class="tl siroke" style="margin-top:10px" data-a="bezpecneDatum" data-x="${pl.klidneDatum}">Dát si klidnější termín: ${datumCesky(pl.klidneDatum, true)}</button>`}</section>
   <section class="karta"><div class="radek mezi"><h2>Údaje o tobě</h2><button class="odkaz" data-a="profil">Změnit</button></div>
     <p>${V.vek(p, dnes())} let, ${f0(p.vyska)} cm, ${V.PRACE[p.prace].nazev.toLowerCase()} práce, sport ${f1(Object.values(p.sport).reduce((a, b) => a + b, 0))} h týdně</p></section>
   <section class="karta"><div class="radek mezi"><h2>Moje jídla</h2><button class="odkaz" data-a="vlastni" data-x="">Přidat</button></div>
@@ -765,6 +815,11 @@ const akce = {
   smazMoje: () => { const id = stavListu().jidlo.id; data.moje = data.moje.filter((j) => j.id !== id); data.oblibene = data.oblibene.filter((x) => x !== id); uloz(); hlaska('Smazáno.'); zpet(); },
   voda: (x) => { const d = denKZapisu(datum); d.voda = Math.max(0, (d.voda || 0) + Number(x)); uloz(); kresli(); },
   pohyb: () => otevri(listPohyb),
+  zacniChuzi: () => { CH.zacni(obnovChuzi); kresli(); otevri(listChuze); },
+  prochazka: () => otevri(listChuze),
+  doKapsy: () => CH.doKapsy(),
+  konecChuze: () => { const m = mereniChuze(); otevri(listKonecChuze, { min: Math.max(1, Math.round(m.min)), km: m.km }); },
+  zahodChuzi: () => { CH.skonci(); zpet(listy.length); hlaska('Procházka se neuložila.'); },
   smazPohyb: (x) => { denKZapisu(datum).pohyb.splice(Number(x), 1); uloz(); kresli(); },
   vazeni: (x) => otevri(listVazeni, { v: x ? data.vahy.find((v) => v.d === x) : null }),
   smazVazeni: () => { const d = stavListu().v.d; data.vahy = data.vahy.filter((v) => v.d !== d); uloz(); zpet(); },
@@ -856,6 +911,14 @@ const formulare = {
     data.vahy = [...data.vahy.filter((x) => x.d !== d && x.d !== puv?.d), v]; uloz();
     hlaska(`Uloženo. Trend je ${f1(kg())} kg.`); zpet();
   },
+  chuze(fd) {
+    const min = cislo(fd.get('min')), km = cislo(fd.get('km')) || 0, p = CH.bezi();
+    if (!(min > 0 && min <= 900)) throw 'Zkontroluj minuty.';
+    if (km < 0 || km / (min / 60) > 9) throw 'Na chůzi je to moc rychlé. Zkontroluj kilometry a minuty.';
+    const den = V.denText(new Date(p?.od || Date.now())), k = kcalChuze(min, km);
+    denKZapisu(den).pohyb.push({ nazev: km ? `Procházka ${f1(km)} km` : 'Procházka', min: Math.round(min), kcal: k });
+    CH.skonci(); uloz(); hlaska(`Procházka: spáleno asi ${f0(k)} kcal.`); zpet(listy.length);
+  },
   pohyb(fd) {
     const [nazev, met] = V.POHYB[Number(fd.get('co'))], min = cislo(fd.get('min'));
     if (!(min > 0 && min <= 900)) throw 'Zkontroluj minuty.';
@@ -922,6 +985,7 @@ document.addEventListener('input', (e) => {
     const j = s.jidla[Number(t.dataset.g)]; j.g = cis0(cislo(t.value), 5000);
     $('#fk' + t.dataset.g).textContent = f0((j.kcal * j.g) / 100) + ' kcal'; $('#fotoSoucet').innerHTML = fotoSoucet(s).t;
   } else if (t.closest('form[data-f=cil]')) nahledCile();
+  else if (t.closest('form[data-f=chuze]')) { const fd = new FormData(t.form); $('#chuzeKcal').innerHTML = souhrnChuze(cislo(fd.get('min')), cislo(fd.get('km'))).t; }
 });
 document.addEventListener('change', async (e) => {
   const t = e.target, s = stavListu();
@@ -939,6 +1003,7 @@ let videnyDen = dnes();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   nactiZnovu();
+  obnovChuzi();
   if (!data.profil) return;
   if (videnyDen !== dnes()) { if (datum === videnyDen) datum = dnes(); videnyDen = dnes(); }
   if (!listy.length) kresli();
@@ -948,6 +1013,7 @@ addEventListener('storage', (e) => { if (e.key === KLIC) nactiZnovu(); });
 addEventListener('hashchange', prijmiFotku);
 
 history.replaceState({ h: 0 }, '');
+CH.sleduj(obnovChuzi);
 kresli();
 prijmiFotku();
 localStorage.removeItem('hubnuti.klic'); // starší verze uměla uložit klíč k API, už se nepoužívá

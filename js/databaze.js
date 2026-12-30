@@ -131,7 +131,7 @@ Bramborový salát s majonézou|150|2.8|14|2|0.8|9|1.1|1.5|0.9|porce=250;malá p
 Bramborový salát lehký s jogurtem|90|3|14|2|0.5|2.1|0.8|1.6|0.8|porce=250
 Rýže vařená|130|2.7|28.5|0.1|0|0.3|0.1|0.4|0.3|porce=180;malá porce=130
 Rýže natural vařená|123|2.7|25.6|0.2|0|1|0.3|1.6|0.3|porce=180
-Těstoviny vařené|155|5.6|30|0.6|0|0.9|0.2|1.8|0.3|porce=200;malá porce=140
+Těstoviny vařené|145|5.2|28.5|0.6|0|0.8|0.2|1.8|0.3|porce=200;malá porce=140
 Celozrnné těstoviny vařené|145|6|26.5|0.8|0|1.3|0.2|4|0.3|porce=200
 Kuskus vařený|112|3.8|22|0.1|0|0.3|0|1.4|0.3|porce=180
 Bulgur vařený|85|3.1|16|0.1|0|0.3|0|4.2|0.3|porce=180
@@ -233,7 +233,7 @@ Skyr ochucený|75|9.5|8.8|8.5|5|0.2|0.1|0.1|0.1|kelímek=140|s
 Ovocný jogurt|95|3.5|14|13|8.5|2.6|1.7|0.2|0.1|kelímek=150
 Smetanový jogurt ovocný|140|3|16|15|10.5|7|4.6|0.2|0.1|kelímek=150
 Tvaroh odtučněný|68|12.5|3.8|3.8|0|0.3|0.2|0|0.1|vanička=250;půl vaničky=125|sr
-Tvaroh polotučný|100|11|3.7|3.7|0|4.5|2.9|0|0.1|vanička=250;půl vaničky=125|sr
+Tvaroh polotučný|90|11|3.7|3.7|0|3.5|2.3|0|0.1|vanička=250;půl vaničky=125|sr
 Tvaroh tučný|140|9.5|3.4|3.4|0|9.8|6.4|0|0.1|vanička=250;půl vaničky=125
 Cottage|98|12|2.5|2.3|0|4.5|2.9|0|0.7|kelímek=150;velký=180|sr
 Lučina / čerstvý sýr|255|8|3.5|3.3|0|23.5|15.5|0|0.9|porce=30

@@ -424,8 +424,8 @@ const listFoto = (s) => {
   return {
     nadpis: 'Jídlo z fotky',
     telo: html`<p>Vyfoť talíř šikmo shora, ať je vidět celý, nejlíp i s příborem kvůli velikosti.</p>
-      <a class="tl hlavni siroke" href="${F.STRANKA}" target="_blank" rel="noopener">${ik('foto')}Vyfotit v Claude</a>
-      <p style="margin-top:10px"><small>Claude jídlo odhadne a tlačítkem „Přidat do Hubnutí“ se vrátíš sem s výsledkem.</small></p>
+      <a class="tl hlavni siroke" href="${F.adresaStranky()}" target="_blank" rel="noopener">${ik('foto')}Vyfotit jídlo</a>
+      <p style="margin-top:10px"><small>Stránka se otevře v Chromu, poprvé se tam přihlas do Claude. Tlačítkem „Přidat do Hubnutí“ se vrátíš sem s výsledkem. Když se místo foťáku ukáže galerie, povol Chromu v nastavení telefonu fotoaparát.</small></p>
       <button class="tl siroke" data-a="fotoVloz">Vložit zkopírovaný výsledek</button>
       ${s.chyba && html`<p class="chyba" role="alert">${s.chyba}</p>`}
       <details ${new Html(s.url || s.rucne ? 'open' : '')}><summary>Nejde to? Poslat fotku ručně</summary>
@@ -840,7 +840,7 @@ const akce = {
     // Stránka vrátí jen jídlo; ke kterému dni a chodu patří, si pamatuje aplikace.
     try { localStorage.setItem(KLIC_FOTO, JSON.stringify({ chod, datum, cas: Date.now() })); } catch { /* použije se dnešek */ }
     otevri(listFoto, { chod });
-    window.open(F.STRANKA, '_blank', 'noopener');
+    window.open(F.adresaStranky(), '_blank', 'noopener');
   },
   fotoSdilet: async () => {
     const s = stavListu();

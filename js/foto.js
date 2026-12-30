@@ -48,6 +48,11 @@ export function prectiOdpoved(text) {
 // Stránka „Jídlo z fotky“ v Claude (zdroj v claude/fotka.html). Je soukromá, otevře ji jen její majitel.
 export const STRANKA = 'https://claude.ai/artifact/Rwj2uWepHsUQXAykKxyRoK';
 
+// Na Androidu by odkaz otevřela aplikace Claude a ta z webové stránky pustí jen galerii, ne foťák.
+// Zápis intent:// s balíčkem Chromu ho otevře v Chromu, kde foťák funguje.
+export const adresaStranky = (ua = navigator.userAgent) => (/Android/i.test(ua)
+  ? `intent://${STRANKA.slice(8)}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(STRANKA)};end` : STRANKA);
+
 // Výsledek, který stránka vrátí v adrese (#jidlo=…). Null, když v adrese nic takového není.
 export function zAdresy(hash) {
   const m = /^#jidlo=(.+)$/s.exec(hash || '');

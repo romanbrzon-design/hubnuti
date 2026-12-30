@@ -35,8 +35,8 @@ const ikona = {
 const ik = (n) => new Html(`<svg viewBox="0 0 24 24" aria-hidden="true">${ikona[n]}</svg>`);
 
 // ---------- uložená data (jen v tomto telefonu) ----------
-const KLIC = 'hubnuti.data', KLIC_API = 'hubnuti.klic';
-const prazdna = () => ({ verze: 1, profil: null, cil: null, vahy: [], dny: {}, moje: [], oblibene: [], korekce: 1, nast: { foto: true, model: 'claude-opus-5-6' } });
+const KLIC = 'hubnuti.data', KLIC_FOTO = 'hubnuti.fotka';
+const prazdna = () => ({ verze: 1, profil: null, cil: null, vahy: [], dny: {}, moje: [], oblibene: [], korekce: 1, nast: { foto: true } });
 let data = nacti();
 function nacti() {
   try {
@@ -393,8 +393,6 @@ const listVlastni = (s) => {
 
 // ---------- fotka ----------
 const listFoto = (s) => {
-  const klic = localStorage.getItem(KLIC_API);
-  if (s.pracuje) return { nadpis: 'Rozpoznávám', telo: html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo"><div class="toci"></div><p style="text-align:center">Claude si prohlíží talíř. Trvá to obvykle do půl minuty.</p>` };
   if (s.jidla) return {
     nadpis: 'Co je na talíři',
     telo: html`${s.url && html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo">`}
@@ -410,16 +408,19 @@ const listFoto = (s) => {
   };
   return {
     nadpis: 'Jídlo z fotky',
-    telo: html`${s.url ? html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo">` : html`<p>Vyfoť talíř šikmo shora, ať je vidět celý, nejlíp i s příborem kvůli velikosti.</p>`}
-      <div class="dva" style="margin:12px 0;gap:10px"><label class="tl ${s.url ? '' : 'hlavni'}">Vyfotit<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
-      <label class="tl">Z galerie<input type="file" accept="image/*" hidden data-foto></label></div>
-      ${s.url && html`<label class="pole">Upřesnění <small>nepovinné, např. „půlka porce“ nebo „pečené na másle“</small><input id="fotoPozn" value="${s.pozn || ''}" maxlength="200"></label>
-        ${klic ? html`<button class="tl hlavni siroke" data-a="fotoApi">Rozpoznat jídlo</button>`
-          : html`<section class="karta"><h2>1. Pošli fotku Claudovi</h2><p><small>Vyber aplikaci Claude. Zadání se zároveň zkopíruje: když v ní nebude předvyplněné, podrž prst v poli pro zprávu a dej Vložit.</small></p><button class="tl hlavni siroke" data-a="fotoSdilet">Poslat do Claude</button></section>
-          <section class="karta"><h2>2. Vlož odpověď</h2><p><small>V Claudovi odpověď zkopíruj a vrať se sem.</small></p><button class="tl siroke" data-a="fotoVloz">Vložit zkopírovanou odpověď</button>
-          <details><summary>Vložit ručně</summary><textarea id="fotoText" rows="4" aria-label="Odpověď od Claude"></textarea><button class="tl siroke" style="margin-top:8px" data-a="fotoText">Použít</button></details></section>
-          <p><small>Aby to šlo jedním klepnutím, dá se v Profilu nastavit klíč k API.</small></p>`}`}
-      ${s.chyba && html`<p class="chyba" role="alert">${s.chyba}</p>`}`,
+    telo: html`<p>Vyfoť talíř šikmo shora, ať je vidět celý, nejlíp i s příborem kvůli velikosti.</p>
+      <a class="tl hlavni siroke" href="${F.STRANKA}" target="_blank" rel="noopener">${ik('foto')}Vyfotit v Claude</a>
+      <p style="margin-top:10px"><small>Claude jídlo odhadne a tlačítkem „Přidat do Hubnutí“ se vrátíš sem s výsledkem.</small></p>
+      <button class="tl siroke" data-a="fotoVloz">Vložit zkopírovaný výsledek</button>
+      ${s.chyba && html`<p class="chyba" role="alert">${s.chyba}</p>`}
+      <details ${new Html(s.url || s.rucne ? 'open' : '')}><summary>Nejde to? Poslat fotku ručně</summary>
+        ${s.url && html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo">`}
+        <div class="dva" style="margin:12px 0;gap:10px"><label class="tl">Vyfotit<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
+        <label class="tl">Z galerie<input type="file" accept="image/*" hidden data-foto></label></div>
+        ${s.url && html`<label class="pole">Upřesnění <small>nepovinné, např. „půlka porce“</small><input id="fotoPozn" value="${s.pozn || ''}" maxlength="200"></label>
+        <button class="tl siroke" data-a="fotoSdilet">Poslat do aplikace Claude</button>
+        <p style="margin-top:10px"><small>Zadání se zároveň zkopíruje, kdyby v Claude nebylo předvyplněné. Odpověď tam zkopíruj a vlož ji sem.</small></p>`}
+        <label class="pole">Odpověď od Claude<textarea id="fotoText" rows="3"></textarea></label><button class="tl siroke" data-a="fotoText">Použít</button></details>`,
   };
 };
 function fotoSoucet(s) {
@@ -428,7 +429,7 @@ function fotoSoucet(s) {
     <small class="cisla">Bílkoviny ${f0(z.b)} g, sacharidy ${f0(z.s)} g (cukry ${f0(z.c)} g), tuky ${f0(z.t)} g</small>
     <div class="rada ${z.kcal > zb ? 'ne' : 'ano'}">${z.kcal > zb ? (zb > 50 ? `Celé se to nevejde, je to o ${f0(z.kcal - zb)} kcal víc. Sněz asi ${Math.max(5, Math.floor((zb / z.kcal) * 20) * 5)} % porce.` : 'Dnešní kalorie už máš vyčerpané.') : `Vejde se. Potom ti zbude ${f0(zb - z.kcal)} kcal.`}</div></section>`;
 }
-function fotoVysledek(s, r) { Object.assign(s, { jidla: r.jidla, poznamka: r.poznamka, chyba: '', pracuje: false }); }
+function fotoVysledek(s, r) { Object.assign(s, { jidla: r.jidla, poznamka: r.poznamka, chyba: '' }); }
 
 // ---------- čárový kód ----------
 const listKod = (s) => ({
@@ -622,7 +623,7 @@ function zapojGrafy(kde) {
 
 // ---------- Profil ----------
 function obrProfil() {
-  const p = data.profil, pl = planTed(), klic = localStorage.getItem(KLIC_API);
+  const p = data.profil, pl = planTed();
   return html`<h1>${p.jmeno || 'Profil'}</h1>
   <section class="karta"><div class="radek mezi"><h2>Cíl</h2><button class="odkaz" data-a="cil">Změnit</button></div>
     ${popisPlanu(pl, data.cil)}<div class="radek mezi" style="margin-top:10px"><span>Denní příjem</span><b class="cisla">${f0(pl.kcal)} kcal</b></div>
@@ -634,12 +635,7 @@ function obrProfil() {
     ${data.moje.length > 0 && html`<button class="tl siroke" data-a="sdiletJidla">Poslat moje jídla do jiného telefonu</button>`}</section>
   <section class="karta"><h2>Rozpoznání jídla z fotky</h2>
     <label class="zaskrt"><input type="checkbox" data-z="fotoZap" ${new Html(data.nast.foto ? 'checked' : '')}><span>Ukazovat tlačítko fotky</span></label>
-    ${data.nast.foto && html`<p><small>Bez klíče se fotka posílá do aplikace Claude a odpověď se vloží zpátky. S klíčem k API se to stane samo, platí se ale zvlášť, podle použití.</small></p>
-      <details><summary>${klic ? 'Klíč je nastavený' : 'Nastavit klíč k API'}</summary>
-      <form data-f="klic"><label class="pole">Klíč<small>Začíná sk-ant-. Uloží se jen v tomhle telefonu a do zálohy se nedává.</small><input name="klic" type="password" autocomplete="off" placeholder="${klic ? 'uložený, sem napiš nový' : ''}"></label>
-      <label class="pole">Model<select name="model">${Object.entries(F.MODELY).map(([k, n]) => html`<option value="${k}" ${new Html(k === data.nast.model ? 'selected' : '')}>${n}</option>`)}</select></label>
-      <p class="chyba" hidden></p><button class="tl siroke">Uložit</button>${klic && html`<button type="button" class="tl siroke nebezpeci" style="margin-top:8px" data-a="smazKlic">Odebrat klíč</button>`}
-      <p style="margin-top:10px"><small>Klíč založíš na platform.claude.com. Nastav si tam měsíční limit útraty.</small></p></form></details>`}</section>
+    ${data.nast.foto && html`<p><small>Odhad dělá Claude přes tvoje předplatné. Kdo Claude nemá, tlačítko si vypne; všechno ostatní funguje bez něj.</small></p>`}</section>
   <section class="karta"><h2>Záloha</h2><p><small>Data jsou jen v tomhle telefonu. Občas si je ulož jinam, třeba na Disk.</small></p>
     <div class="dva" style="gap:10px"><button class="tl" data-a="zalohovat">Uložit zálohu</button><button class="tl" data-a="importovat">Nahrát</button></div></section>
   <section class="karta"><button class="odkaz" data-a="procTolik">Jak se to počítá a z čeho</button><br><button class="odkaz nebezpeci" style="color:var(--ne)" data-a="smazVse">Smazat všechna data</button></section>`;
@@ -695,7 +691,7 @@ function cistaData(d) {
   v.moje = (d.moje || []).map(cisteJidlo).filter(Boolean);
   v.oblibene = (d.oblibene || []).map(String);
   v.korekce = d.korekce >= 0.85 && d.korekce <= 1.15 ? d.korekce : 1;
-  v.nast = { foto: d.nast?.foto !== false, model: F.MODELY[d.nast?.model] ? d.nast.model : prazdna().nast.model };
+  v.nast = { foto: d.nast?.foto !== false };
   return v;
 }
 function vyberSoubor() {
@@ -778,20 +774,18 @@ const akce = {
   bezpecneDatum: (x) => { data.cil.datum = V.posunDen(x, 1); uloz(); kresli(); hlaska('Cíl je posunutý.'); },
   korekce: (x) => { data.korekce = Number(x); uloz(); kresli(); hlaska(`Plán je zpřesněný na ${f0(planTed().kcal)} kcal denně.`); },
   profil: () => otevri(listProfil),
-  smazKlic: () => { localStorage.removeItem(KLIC_API); kresli(); hlaska('Klíč je odebraný.'); },
   zalohovat: () => predejSoubor({ typ: 'hubnuti-zaloha', data }, `hubnuti-zaloha-${dnes()}.txt`),
   sdiletJidla: () => predejSoubor({ typ: 'hubnuti-jidla', moje: data.moje }, 'hubnuti-moje-jidla.txt'),
   importovat: vyberSoubor,
-  smazVse: () => otevri(listPotvrd, { nadpis: 'Smazat všechna data', text: 'Smaže se profil, deník, váha i moje jídla. Vrátit to půjde jen ze zálohy.', tlacitko: 'Smazat všechno', ano: () => { localStorage.removeItem(KLIC); localStorage.removeItem(KLIC_API); data = prazdna(); zalozka = 'dnes'; } }),
+  smazVse: () => otevri(listPotvrd, { nadpis: 'Smazat všechna data', text: 'Smaže se profil, deník, váha i moje jídla. Vrátit to půjde jen ze zálohy.', tlacitko: 'Smazat všechno', ano: () => { localStorage.removeItem(KLIC); data = prazdna(); zalozka = 'dnes'; } }),
   potvrdit: () => { stavListu().ano(); zpet(); },
   kod: () => otevri(listKod, { chod: chodListu() }),
-  foto: () => otevri(listFoto, { chod: chodListu() }),
-  fotoApi: async () => {
-    const s = stavListu();
-    s.pozn = $('#fotoPozn').value.trim(); s.pracuje = true; s.chyba = ''; kresliList();
-    try { fotoVysledek(s, await F.rozpoznej({ url: s.url, poznamka: s.pozn, klic: localStorage.getItem(KLIC_API), model: data.nast.model })); }
-    catch (e) { s.pracuje = false; s.chyba = e.message; }
-    if (stavListu() === s) kresliList();
+  foto: () => {
+    const chod = chodListu();
+    // Stránka vrátí jen jídlo; ke kterému dni a chodu patří, si pamatuje aplikace.
+    try { localStorage.setItem(KLIC_FOTO, JSON.stringify({ chod, datum, cas: Date.now() })); } catch { /* použije se dnešek */ }
+    otevri(listFoto, { chod });
+    window.open(F.STRANKA, '_blank', 'noopener');
   },
   fotoSdilet: async () => {
     const s = stavListu();
@@ -804,7 +798,7 @@ const akce = {
   },
   fotoVloz: async () => {
     try { zpracujText(await navigator.clipboard.readText()); }
-    catch { stavListu().chyba = 'Schránku se nepovedlo přečíst. Použij „Vložit ručně“.'; kresliList(true); }
+    catch { stavListu().chyba = 'Schránku se nepovedlo přečíst. Vlož odpověď do pole dole.'; stavListu().rucne = true; kresliList(true); }
   },
   fotoText: () => zpracujText($('#fotoText').value),
   fotoSmaz: (x) => { stavListu().jidla.splice(Number(x), 1); kresliList(true); },
@@ -815,6 +809,30 @@ const akce = {
     poZapisu('Přidáno.'); zpet(listy.length);
   },
 };
+// Návrat ze stránky v Claude: výsledek je v adrese. Vždycky se nejdřív ukáže k potvrzení.
+function prijmiFotku() {
+  const hash = location.hash;
+  if (!hash.startsWith('#jidlo=')) return;
+  history.replaceState({ h: listy.length }, '', location.pathname + location.search);
+  if (!data.profil) return otevri(() => ({ nadpis: 'Tady profil nemáš', telo: html`<section class="karta"><p>Výsledek se otevřel v jiném prohlížeči, než kde máš Hubnutí. Vrať se na stránku s fotkou, dej „Zkopírovat výsledek“, otevři Hubnutí ikonou z plochy a v okně fotky dej „Vložit zkopírovaný výsledek“.</p></section>` }));
+  let r;
+  try { r = F.zAdresy(hash); } catch (e) { return hlaska(e.message); }
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(KLIC_FOTO)); } catch { /* použije se dnešek */ }
+  const plati = p && Date.now() - p.cas < 3600000 && /^\d{4}-\d\d-\d\d$/.test(p.datum) && V.CHODY.some((c) => c.id === p.chod);
+  zalozka = 'dnes'; datum = plati ? p.datum : dnes();
+  kresli();
+  const otevreny = listy[listy.length - 1];
+  if (otevreny?.pohled !== listFoto) otevri(listFoto, { chod: plati ? p.chod : novyChod() });
+  fotoVysledek(stavListu(), r); kresliList();
+}
+// Aplikace může běžet zároveň z plochy i v prohlížeči; data mají společná, tak si je před použitím srovnej.
+function nactiZnovu() {
+  const ted = localStorage.getItem(KLIC);
+  if (!ted || ted === JSON.stringify(data)) return;
+  data = nacti();
+  if (!listy.length) kresli();
+}
 function zpracujText(t) {
   const s = stavListu();
   try { fotoVysledek(s, F.prectiOdpoved(t)); } catch (e) { s.chyba = e.message; }
@@ -880,12 +898,6 @@ const formulare = {
     data.moje.unshift(o); uloz(); hlaska('Uloženo mezi moje jídla.'); zpet();
   },
   kod(fd) { const k = String(fd.get('kod')).replace(/\D/g, ''); if (k.length < 8) throw 'Kód má 8 až 13 číslic.'; hledejKod(k, stavListu()); },
-  klic(fd) {
-    const k = String(fd.get('klic')).trim();
-    if (k && !k.startsWith('sk-ant-')) throw 'Klíč má začínat sk-ant-.';
-    if (k) localStorage.setItem(KLIC_API, k);
-    data.nast.model = fd.get('model'); uloz(); kresli(); hlaska('Uloženo.');
-  },
 };
 
 document.addEventListener('click', (e) => {
@@ -925,11 +937,18 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalace =
 addEventListener('appinstalled', () => { instalace = null; if (!listy.length) kresli(); });
 let videnyDen = dnes();
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !data.profil) return;
+  if (document.hidden) return;
+  nactiZnovu();
+  if (!data.profil) return;
   if (videnyDen !== dnes()) { if (datum === videnyDen) datum = dnes(); videnyDen = dnes(); }
   if (!listy.length) kresli();
 });
 
+addEventListener('storage', (e) => { if (e.key === KLIC) nactiZnovu(); });
+addEventListener('hashchange', prijmiFotku);
+
 history.replaceState({ h: 0 }, '');
 kresli();
+prijmiFotku();
+localStorage.removeItem('hubnuti.klic'); // starší verze uměla uložit klíč k API, už se nepoužívá
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

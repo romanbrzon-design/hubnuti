@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zProduktu, prectiOdpoved } from '../js/foto.js';
+import { zProduktu, prectiOdpoved, zAdresy } from '../js/foto.js';
 
 test('výrobek: běžné hodnoty, hodnoty po přípravě, nula a chybějící údaje', () => {
   assert.equal(zProduktu({ product_name: 'A', nutriments: { 'energy-kcal_100g': 118 } }, '1').kcal, 118);
@@ -15,4 +15,11 @@ test('odpověď z fotky: text kolem, přepočet na 100 g, nesmysl', () => {
   assert.equal(r.jidla[0].kcal, 130);
   assert.throws(() => prectiOdpoved('nic'));
   assert.throws(() => prectiOdpoved('{"jidla":'));
+});
+test('výsledek v adrese: diakritika a procenta, cizí adresa, poškozený', () => {
+  const j = { jidla: [{ nazev: 'Sýr 30 % & žemle', gramy: 100, kcal: 90, b: 5, s: 12, t: 2 }], poznamka: '' };
+  assert.equal(zAdresy('#jidlo=' + encodeURIComponent(JSON.stringify(j))).jidla[0].nazev, 'Sýr 30 % & žemle');
+  assert.equal(zAdresy('#neco'), null);
+  assert.equal(zAdresy(''), null);
+  assert.throws(() => zAdresy('#jidlo=%7Bzle'));
 });

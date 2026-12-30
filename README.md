@@ -10,12 +10,11 @@ Běží v prohlížeči, dá se přidat na plochu a funguje i bez signálu. Nem�
 - Verdikt u každého jídla, jestli se vejde a kolik nejvýš, a tipy na další jídlo.
 - Pití, pohyb navíc, graf váhy s trendem, týdenní přehled skladby jídla.
 - Po dvou týdnech umí zpřesnit výdej podle skutečného jídla a váhy.
-- Rozpoznání jídla z fotky (nepovinné): přes aplikaci Claude, nebo přímo s vlastním klíčem k API.
+- Rozpoznání jídla z fotky (nepovinné): přes soukromou stránku v Claude, která výsledek vrátí do aplikace. Bez klíče k API.
 
 ## Kde jsou data
 
 Jen v telefonu (localStorage). Ven jde pouze fotka k rozpoznání a číslo čárového kódu (Open Food Facts), a to jen po klepnutí.
-Klíč k API se ukládá v telefonu a do zálohy se nedává. V repozitáři nesmí být nikdy.
 
 ## Z čeho se počítá
 
@@ -36,4 +35,6 @@ odpovídají živinám. Hotová jídla byla namátkou porovnaná s etiketami v [
 
 - Jídlo se přidá jako řádek do `js/databaze.js`, popis sloupců je nahoře v souboru.
 - `js/vypocty.js` výpočty, `js/app.js` obrazovky, `js/foto.js` fotka a čárový kód, `sw.js` běh bez signálu.
+- `claude/fotka.html` je zdroj stránky „Jídlo z fotky“, která běží v Claude přes předplatné majitele. Adresa je v `js/foto.js`;
+  výsledek vrací v adrese za `#jidlo=` a aplikace ho před zápisem ukáže k potvrzení.
 - Zkoušky: `npm test`. Nic se nesestavuje, soubory se dávají na web tak, jak jsou.

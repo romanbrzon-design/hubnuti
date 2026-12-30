@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Jídlo z fotky</title>
+<meta name="claude:search" content="Nástroj k aplikaci Hubnutí: vyfotíš talíř, Claude odhadne jednotlivá jídla, gramy a kalorie a jedno tlačítko výsledek pošle do deníku v aplikaci. Zelená mobilní stránka s velkým tlačítkem fotoaparátu. Kalorie z fotky, food photo calorie estimator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--poz:light-dark(#f2f5f0,#111613);--karta:light-dark(#fff,#1b221d);--ink:light-dark(#18211b,#edf2ed);--ink2:light-dark(#5b675f,#a3afa6);--linka:light-dark(#dfe5dd,#2f3932);--jemna:light-dark(#e3eae0,#252e28);--hl:light-dark(#1d7446,#58c98a);--na-hl:light-dark(#fff,#0c2416);--ne:light-dark(#b3261e,#ff9d94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--poz);color:var(--ink);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px 16px 32px}
+h1{font-size:1.6rem;line-height:1.1;margin:4px 0 14px}
+p{margin:0 0 12px}small{color:var(--ink2);font-size:.88rem}
+.tl{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;padding:12px 18px;border:0;border-radius:14px;background:var(--jemna);color:var(--ink);font:inherit;font-weight:600;text-align:center;text-decoration:none;cursor:pointer;margin:0 0 10px}
+.hlavni{background:var(--hl);color:var(--na-hl)}
+.velke{flex-direction:column;min-height:200px;border-radius:22px;font-size:1.25rem}
+.velke svg{width:76px;height:76px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+label.tl:focus-within,.tl:focus-visible,input:focus-visible{outline:3px solid #257de0;outline-offset:2px}
+.skryt{position:absolute;width:1px;height:1px;opacity:0}
+.pole{display:block;font-weight:600;margin:6px 0 12px}
+.pole input{display:block;width:100%;min-height:48px;margin-top:6px;padding:10px 14px;border:1px solid var(--linka);border-radius:12px;background:var(--karta);color:var(--ink);font:inherit;font-size:16px}
+img{display:block;width:100%;max-height:34vh;object-fit:cover;border-radius:18px;margin:0 0 14px}
+ul{list-style:none;margin:0 0 12px;padding:4px 16px;background:var(--karta);border-radius:18px;font-variant-numeric:tabular-nums}
+li{display:flex;gap:12px;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--linka)}
+li:last-child{border:0;font-weight:700}li small{display:block;font-weight:400}li b{white-space:nowrap;flex:none}
+.chyba{color:var(--ne);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="nadpis">Jídlo z fotky</h1>
+  <img id="obr" alt="Vyfocené jídlo" hidden>
+  <p id="stav" role="status" hidden></p>
+  <section id="vysledek" hidden>
+    <ul id="seznam"></ul>
+    <p id="pozn"><small></small></p>
+    <a class="tl hlavni" id="zpet" href="https://romanbrzon-design.github.io/hubnuti/">Přidat do Hubnutí</a>
+    <button class="tl" id="kopie" type="button">Zkopírovat výsledek</button>
+  </section>
+  <section id="vyber">
+    <label class="tl hlavni velke" id="lfoto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500l1.5-2.500h6L16.5 8H20a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>Vyfotit jídlo</span><input class="skryt" id="foto" type="file" accept="image/*" capture="environment"></label>
+    <label class="tl"><span>Vybrat z galerie</span><input class="skryt" id="galerie" type="file" accept="image/*"></label>
+  </section>
+  <label class="pole" id="lupres">Upřesnění <small>nepovinné, např. „půlka porce“</small><input id="upres" maxlength="200" autocomplete="off"></label>
+  <button class="tl" id="znovu" type="button" hidden>Odhadnout znovu</button>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const APLIKACE = 'https://romanbrzon-design.github.io/hubnuti/';
+const ZIVINY = ['kcal', 'b', 's', 'c', 'vc', 't', 'n', 'v', 'sul'];
+const POKYN = `Na fotce je jídlo, které se chystám sníst. Rozpoznej jednotlivé části (maso, příloha, omáčka, nápoj…) a odhadni jejich hmotnost podle velikosti talíře a příboru. Počítej s českou kuchyní a běžnou restaurační porcí, včetně tuku použitého při přípravě. Názvy piš česky. U každé části uveď hodnoty za CELOU odhadnutou porci, ne na 100 g: kcal, b = bílkoviny g, s = sacharidy g, c = cukry g, vc = z toho přidaný cukr g, t = tuky g, n = nasycené tuky g, v = vláknina g, sul = sůl g. Do pole poznamka napiš jednou krátkou větou, čím si nejsi jistý. Když na fotce jídlo není, vrať prázdný seznam jidla.
+Odpověz POUZE tímto JSON, bez dalšího textu:
+{"jidla":[{"nazev":"Kuřecí řízek","gramy":150,"kcal":375,"b":30,"s":21,"c":1,"vc":0,"t":19,"n":3,"v":1,"sul":1.6}],"poznamka":"…"}`;
+const CHYBY = {
+  not_granted: 'Bez povolení se Claude na fotku podívat nemůže. Otevři stránku znovu a povol to.',
+  rate_limited: 'Claude má teď vyčerpaný limit. Zkus to za chvíli.',
+  session_expired: 'Přihlas se prosím znovu do Claude.',
+  image_rejected: 'Tuhle fotku nejde použít. Zkus ji vyfotit znovu.',
+  images_unavailable: 'Tady se fotka poslat nedá. Aktualizuj aplikaci Claude, nebo stránku otevři v Chromu.',
+};
+const claudeUmi = window.claude ? window.claude.use('sample') : Promise.resolve(null);
+let soubor = null, beh = 0, vysledek = '';
+const cis = (x, max) => Math.round(Math.min(max, Math.max(0, Number(x) || 0)) * 10) / 10;
+const cele = (x) => Math.round(x).toLocaleString('cs-CZ');
+
+function stav(text, chyba) { $('stav').hidden = !text; $('stav').textContent = text; $('stav').className = chyba ? 'chyba' : ''; }
+function radek(nazev, pod, kcal) {
+  const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b');
+  a.textContent = nazev; b.textContent = kcal + ' kcal';
+  if (pod) { const s = document.createElement('small'); s.textContent = pod; a.append(s); }
+  li.append(a, b); return li;
+}
+async function odhadni(znovu) {
+  const moje = ++beh;
+  $('vysledek').hidden = true; $('vyber').hidden = true; $('lupres').hidden = true; $('znovu').hidden = true;
+  $('nadpis').textContent = 'Claude si prohlíží talíř';
+  stav('Trvá to obvykle do minuty.');
+  try {
+    const claude = await claudeUmi;
+    if (!claude) throw { code: 'images_unavailable' };
+    const upres = $('upres').value.trim();
+    const d = await claude.json(POKYN + (upres ? `\n\nUpřesnění ode mě: ${upres}` : ''), { images: soubor, cache: !znovu });
+    if (moje !== beh) return;
+    const jidla = (Array.isArray(d && d.jidla) ? d.jidla : []).slice(0, 20)
+      .map((j) => ({ nazev: String(j.nazev || '').trim().slice(0, 80), gramy: cis(j.gramy, 3000), ...Object.fromEntries(ZIVINY.map((k) => [k, cis(j[k], 6000)])) }))
+      .filter((j) => j.nazev && j.gramy);
+    if (!jidla.length) throw { text: 'Na fotce jsem žádné jídlo nepoznal. Zkus jinou.' , vlastni: true };
+    vysledek = JSON.stringify({ jidla, poznamka: String(d.poznamka || '').slice(0, 300) });
+    $('seznam').replaceChildren(...jidla.map((j) => radek(j.nazev, cele(j.gramy) + ' g', cele(j.kcal))), radek('Celkem', '', cele(jidla.reduce((a, j) => a + j.kcal, 0))));
+    $('pozn').firstChild.textContent = String(d.poznamka || '').slice(0, 300);
+    $('zpet').href = APLIKACE + '#jidlo=' + encodeURIComponent(vysledek);
+    $('nadpis').textContent = 'Co je na talíři'; $('vysledek').hidden = false; stav('');
+  } catch (e) {
+    if (moje !== beh) return;
+    $('nadpis').textContent = 'Jídlo z fotky';
+    stav(e && e.vlastni ? e.text : CHYBY[e && e.code] || 'Nepovedlo se to. Zkus to znovu.', true);
+  }
+  $('vyber').hidden = false; $('lupres').hidden = false; $('znovu').hidden = false;
+  $('lfoto').classList.remove('velke', 'hlavni'); $('lfoto').querySelector('svg').style.display = 'none';
+  $('lfoto').querySelector('span').textContent = 'Vyfotit jiné';
+}
+function vybrano(e) {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  soubor = f;
+  if ($('obr').src) URL.revokeObjectURL($('obr').src);
+  $('obr').src = URL.createObjectURL(f); $('obr').hidden = false;
+  odhadni(false);
+}
+$('foto').addEventListener('change', vybrano);
+$('galerie').addEventListener('change', vybrano);
+$('znovu').addEventListener('click', () => odhadni(true));
+$('kopie').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(vysledek); $('kopie').textContent = 'Zkopírováno, vlož to v Hubnutí'; }
+  catch { $('kopie').textContent = 'Kopírování tady nejde'; }
+  setTimeout(() => { $('kopie').textContent = 'Zkopírovat výsledek'; }, 4000);
+});
+}
+</script>
+</body>
+</html>

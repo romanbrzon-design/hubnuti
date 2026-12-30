@@ -36,13 +36,14 @@ button { border: 0; background: none; padding: 0; cursor: pointer; text-align: i
 .mezi { justify-content: space-between; }
 .roste { flex: 1; min-width: 0; }
 .tl { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 18px; border-radius: 14px; font-weight: 600; background: var(--jemna); text-align: center; }
+a.tl { text-decoration: none; color: inherit; }
 .tl.hlavni { background: var(--hl); color: var(--na-hl); }
 .tl.siroke { width: 100%; }
 .tl.nebezpeci { color: var(--ne); }
 .tl:disabled { opacity: .5; }
 .odkaz { color: var(--hl); font-weight: 600; min-height: 44px; padding: 0 6px; }
 .kulate { width: 44px; height: 44px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--jemna); font-size: 1.3rem; line-height: 1; flex: none; }
-.kulate svg, nav svg, .pridat svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kulate svg, nav svg, .pridat svg, a.tl svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Dnes */
 .datum { text-align: center; font-weight: 600; }

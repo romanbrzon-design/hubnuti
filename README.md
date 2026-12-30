@@ -12,7 +12,7 @@ Běží v prohlížeči, dá se přidat na plochu a funguje i bez signálu. Nem�
 - Procházka: čas běží i při zhasnutém displeji, rychlost z polohy jen při zapnutém (prohlížeč ji jinak nedá). Ukládá se jen poslední bod, trasa ne.
 - Pití, pohyb navíc, graf váhy s trendem, týdenní přehled skladby jídla.
 - Po dvou týdnech umí zpřesnit výdej podle skutečného jídla a váhy.
-- Rozpoznání jídla z fotky (nepovinné): přes soukromou stránku v Claude, která výsledek vrátí do aplikace. Bez klíče k API.
+- Rozpoznání jídla z fotky (nepovinné): fotí se v aplikaci, fotka se sdílením pošle do Claude a odkaz v odpovědi (`#j=…`) přinese výsledek zpátky. Bez klíče k API.
 
 ## Kde jsou data
 
@@ -39,6 +39,6 @@ odpovídají živinám. Hotová jídla byla namátkou porovnaná s etiketami v [
 
 - Jídlo se přidá jako řádek do `js/databaze.js`, popis sloupců je nahoře v souboru.
 - `js/vypocty.js` výpočty, `js/app.js` obrazovky, `js/foto.js` fotka a čárový kód, `sw.js` běh bez signálu.
-- `claude/fotka.html` je zdroj stránky „Jídlo z fotky“, která běží v Claude přes předplatné majitele. Adresa je v `js/foto.js`;
+- `claude/fotka.html` je zdroj stránky „Jídlo z fotky“, která běží v Claude přes předplatné majitele. Je to náhradní cesta, foťák v aplikaci Claude ze stránky nejde. Adresa je v `js/foto.js`;
   výsledek vrací v adrese za `#jidlo=` a aplikace ho před zápisem ukáže k potvrzení.
 - Zkoušky: `npm test`. Nic se nesestavuje, soubory se dávají na web tak, jak jsou.

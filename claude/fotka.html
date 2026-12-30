@@ -41,7 +41,8 @@ li:last-child{border:0;font-weight:700}li small{display:block;font-weight:400}li
     <button class="tl" id="kopie" type="button">Zkopírovat výsledek</button>
   </section>
   <section id="vyber">
-    <p id="vappce" hidden>V aplikaci Claude jde jen vybrat hotovou fotku. Foťák funguje, když stránku otevřeš z Hubnutí, nebo v Chromu.</p>
+    <p id="vappce" hidden>Tady v aplikaci Claude foťák ze stránky spustit nejde. Vyfoť jídlo v Hubnutí, nebo vyber hotovou fotku.</p>
+    <a class="tl hlavni" id="vhubnuti" href="https://romanbrzon-design.github.io/hubnuti/#fotit" hidden>Vyfotit v Hubnutí</a>
     <label class="tl hlavni velke" id="lfoto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500l1.5-2.500h6L16.5 8H20a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>Vyfotit jídlo</span><input class="skryt" id="foto" type="file" accept="image/*" capture="environment"></label>
     <label class="tl"><span>Vybrat z galerie</span><input class="skryt" id="galerie" type="file" accept="image/*"></label>
   </section>
@@ -113,7 +114,7 @@ function vybrano(e) {
   odhadni(false);
 }
 // Okno uvnitř aplikace (WebView) foťák z webové stránky nepouští.
-if (/; wv\)/.test(navigator.userAgent)) { $('vappce').hidden = false; $('lfoto').hidden = true; }
+if (/; wv\)/.test(navigator.userAgent)) { $('vappce').hidden = false; $('vhubnuti').hidden = false; $('lfoto').hidden = true; }
 $('foto').addEventListener('change', vybrano);
 $('galerie').addEventListener('change', vybrano);
 $('znovu').addEventListener('click', () => odhadni(true));

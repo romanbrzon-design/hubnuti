@@ -422,19 +422,20 @@ const listFoto = (s) => {
   };
   return {
     nadpis: 'Jídlo z fotky',
-    telo: html`<p>Vyfoť talíř šikmo shora, ať je vidět celý, nejlíp i s příborem kvůli velikosti.</p>
-      <a class="tl hlavni siroke" href="${F.adresaStranky()}" target="_blank" rel="noopener">${ik('foto')}Vyfotit jídlo</a>
-      <p style="margin-top:10px"><small>Stránka se otevře v Chromu, poprvé se tam přihlas do Claude. Tlačítkem „Přidat do Hubnutí“ se vrátíš sem s výsledkem. Když se místo foťáku ukáže galerie, povol Chromu v nastavení telefonu fotoaparát.</small></p>
-      <button class="tl siroke" data-a="fotoVloz">Vložit zkopírovaný výsledek</button>
+    telo: html`
+      ${s.url ? html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo">
+        <label class="pole">Upřesnění <small>nepovinné, např. „půlka porce“</small><input id="fotoPozn" value="${s.pozn || ''}" maxlength="200"></label>
+        <button class="tl hlavni siroke" data-a="fotoSdilet">Poslat do Claude</button>
+        <p style="margin-top:10px"><small>Vyber Claude a zprávu odešli. V odpovědi pak klepni na „Přidat do Hubnutí“ a výsledek se otevře tady.</small></p>`
+      : html`<p>Vyfoť talíř šikmo shora, ať je vidět celý, nejlíp i s příborem kvůli velikosti.</p>`}
       ${s.chyba && html`<p class="chyba" role="alert">${s.chyba}</p>`}
-      <details ${new Html(s.url || s.rucne ? 'open' : '')}><summary>Nejde to? Poslat fotku ručně</summary>
-        ${s.url && html`<img class="fotka" src="${s.url}" alt="Vyfocené jídlo">`}
-        <div class="dva" style="margin:12px 0;gap:10px"><label class="tl">Vyfotit<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
+      <div class="dva" style="margin:12px 0;gap:10px"><label class="tl ${s.url ? '' : 'hlavni'}">${s.url ? 'Vyfotit znovu' : 'Vyfotit'}<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
         <label class="tl">Z galerie<input type="file" accept="image/*" hidden data-foto></label></div>
-        ${s.url && html`<label class="pole">Upřesnění <small>nepovinné, např. „půlka porce“</small><input id="fotoPozn" value="${s.pozn || ''}" maxlength="200"></label>
-        <button class="tl siroke" data-a="fotoSdilet">Poslat do aplikace Claude</button>
-        <p style="margin-top:10px"><small>Zadání se zároveň zkopíruje, kdyby v Claude nebylo předvyplněné. Odpověď tam zkopíruj a vlož ji sem.</small></p>`}
-        <label class="pole">Odpověď od Claude<textarea id="fotoText" rows="3"></textarea></label><button class="tl siroke" data-a="fotoText">Použít</button></details>`,
+      <details ${new Html(s.rucne ? 'open' : '')}><summary>Nejde to? Jiná cesta</summary>
+        ${s.url && html`<button class="tl siroke" data-a="fotoStranka">Uložit fotku a otevřít stránku Jídlo z fotky</button>
+          <p style="margin-top:10px"><small>Na té stránce dej „Vybrat z galerie“, fotka bude první mezi nedávnými.</small></p>`}
+        <button class="tl siroke" data-a="fotoVloz">Vložit zkopírovanou odpověď</button>
+        <label class="pole">Nebo ji vlož ručně<textarea id="fotoText" rows="3"></textarea></label><button class="tl siroke" data-a="fotoText">Použít</button></details>`,
   };
 };
 function fotoSoucet(s) {
@@ -839,6 +840,12 @@ const akce = {
     // Stránka vrátí jen jídlo; ke kterému dni a chodu patří, si pamatuje aplikace.
     try { localStorage.setItem(KLIC_FOTO, JSON.stringify({ chod, datum, cas: Date.now() })); } catch { /* použije se dnešek */ }
     otevri(listFoto, { chod });
+    $('#list [data-foto][capture]').click();   // rovnou otevře foťák
+  },
+  fotoStranka: () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(stavListu().blob); a.download = `jidlo-${Date.now()}.jpg`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     window.open(F.adresaStranky(), '_blank', 'noopener');
   },
   fotoSdilet: async () => {
@@ -866,7 +873,8 @@ const akce = {
 // Návrat ze stránky v Claude: výsledek je v adrese. Vždycky se nejdřív ukáže k potvrzení.
 function prijmiFotku() {
   const hash = location.hash;
-  if (!hash.startsWith('#jidlo=')) return;
+  if (hash === '#fotit' && data.profil) { history.replaceState({ h: listy.length }, '', location.pathname + location.search); if (listy.at(-1)?.pohled !== listFoto) otevri(listFoto, { chod: novyChod() }); return; }
+  if (!/^#(jidlo|j)=/.test(hash)) return;
   history.replaceState({ h: listy.length }, '', location.pathname + location.search);
   if (!data.profil) return otevri(() => ({ nadpis: 'Tady profil nemáš', telo: html`<section class="karta"><p>Výsledek se otevřel v jiném prohlížeči, než kde máš Hubnutí. Vrať se na stránku s fotkou, dej „Zkopírovat výsledek“, otevři Hubnutí ikonou z plochy a v okně fotky dej „Vložit zkopírovaný výsledek“.</p></section>` }));
   let r;
@@ -889,7 +897,7 @@ function nactiZnovu() {
 }
 function zpracujText(t) {
   const s = stavListu();
-  try { fotoVysledek(s, F.prectiOdpoved(t)); } catch (e) { s.chyba = e.message; }
+  try { fotoVysledek(s, F.prectiOdpoved(t)); } catch (e) { s.chyba = e.message; s.rucne = true; }
   kresliList();
 }
 

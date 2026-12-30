@@ -1,13 +1,16 @@
 // Rozpoznání jídla z fotky a čárové kódy. Jen tady aplikace komunikuje s internetem.
 import { ZIVINY } from './vypocty.js';
 
-const POKYN = `Na fotce je jídlo, které se chystám sníst. Rozpoznej jednotlivé části (maso, příloha, omáčka, nápoj…) a odhadni jejich hmotnost podle velikosti talíře a příboru. Počítej s českou kuchyní a běžnou restaurační porcí, včetně tuku použitého při přípravě. Názvy piš česky. U každé části uveď hodnoty za CELOU odhadnutou porci, ne na 100 g: kcal, b = bílkoviny g, s = sacharidy g, c = cukry g, vc = z toho přidaný cukr g, t = tuky g, n = nasycené tuky g, v = vláknina g, sul = sůl g. Do pole poznamka napiš jednou krátkou větou, čím si nejsi jistý. Když na fotce jídlo není, vrať prázdný seznam jidla.`;
+const POKYN = `Na fotce je jídlo, které se chystám sníst. Rozpoznej jednotlivé části (maso, příloha, omáčka, nápoj…) a odhadni jejich hmotnost podle velikosti talíře a příboru. Počítej s českou kuchyní a běžnou restaurační porcí, včetně tuku použitého při přípravě. Názvy piš česky. U každé části uveď hodnoty za CELOU odhadnutou porci, ne na 100 g: kcal, b = bílkoviny g, s = sacharidy g, c = cukry g, vc = z toho přidaný cukr g, t = tuky g, n = nasycené tuky g, v = vláknina g, sul = sůl g.`;
 
-const TVAR = '{"jidla":[{"nazev":"Kuřecí řízek","gramy":150,"kcal":375,"b":30,"s":21,"c":1,"vc":0,"t":19,"n":3,"v":1,"sul":1.6}],"poznamka":"…"}';
+export const APLIKACE = 'https://romanbrzon-design.github.io/hubnuti/';
+const PORADI = ['nazev', 'gramy', 'kcal', 'b', 's', 'c', 'vc', 't', 'n', 'v', 'sul'];
 
-const sPoznamkou = (p) => (p ? `\n\nUpřesnění ode mě: ${p}` : '');
-export const textProClaude = (poznamka) =>
-  `${POKYN}${sPoznamkou(poznamka)}\n\nOdpověz POUZE tímto JSON, bez dalšího textu, ať to můžu vložit do aplikace:\n${TVAR}`;
+// Zadání k fotce poslané do aplikace Claude. Odpověď je odkaz, který výsledek rovnou přinese do Hubnutí.
+export const textProClaude = (poznamka) => `${POKYN}${poznamka ? `\n\nUpřesnění ode mě: ${poznamka}` : ''}
+
+Odpověz POUZE jedním klikacím odkazem v Markdownu a pod ním jednou krátkou větou, čím si nejsi jistý. V odkazu jsou části jídla oddělené středníkem a u každé hodnoty oddělené čárkou v pořadí ${PORADI.join(', ')}. V názvu piš místo mezer pomlčky a nepoužívej v něm čárky, středníky ani závorky. Desetinná místa piš s tečkou, mezery v odkazu nedělej. Vzor:
+[Přidat do Hubnutí](${APLIKACE}#j=Kuřecí-řízek,150,375,30,21,1,0,19,3,1,1.6;Vařené-brambory,200,160,4,34,2,0,0.2,0,4,0.4)`;
 
 // Zmenší fotku na 1024 px, ať se posílá rychle. Zároveň tím zmizí údaje o místě pořízení.
 export async function zmensi(soubor, max = 1024) {
@@ -24,12 +27,24 @@ export async function zmensi(soubor, max = 1024) {
 // Převede odpověď (z adresy i vloženou ručně) na jídla s hodnotami na 100 g.
 export function prectiOdpoved(text) {
   const t = String(text);
+  const odkaz = /#j=([^\s)\]>"]+)/.exec(t);
+  if (odkaz) return zOdkazu(odkaz[1]);
   const od = t.indexOf('{'), doo = t.lastIndexOf('}');
   if (od < 0 || doo <= od) throw new Error('V textu není odpověď, kterou bych uměl přečíst. Zkopíruj celou odpověď od Claude.');
   let data;
   try { data = JSON.parse(t.slice(od, doo + 1).replace(/[“”„]/g, '"')); }
   catch { throw new Error('Odpověď je neúplná nebo poškozená. Zkopíruj ji prosím znovu celou.'); }
   if (!Array.isArray(data.jidla)) throw new Error('Odpověď neobsahuje seznam jídel.');
+  return naJidla(data);
+}
+function zOdkazu(text) {
+  let t = text;
+  try { t = decodeURIComponent(text); } catch { /* procento bez kódu, vezme se, jak je */ }
+  const jidla = t.split(';').map((x) => Object.fromEntries(x.split(',').map((h, i) => [PORADI[i], i ? h : h.replace(/[-_+]+/g, ' ')]))).filter((x) => x.kcal !== undefined);
+  if (!jidla.length) throw new Error('Odkaz od Claude je neúplný. Popros ho, ať ho napíše znovu.');
+  return naJidla({ jidla });
+}
+function naJidla(data) {
   const jidla = data.jidla.slice(0, 20).map((j) => {
     const cis = (x, max) => Math.min(max, Math.max(0, Number(x) || 0));
     const g = cis(j.gramy, 3000);
@@ -48,13 +63,13 @@ export function prectiOdpoved(text) {
 // Stránka „Jídlo z fotky“ v Claude (zdroj v claude/fotka.html). Je soukromá, otevře ji jen její majitel.
 export const STRANKA = 'https://claude.ai/artifact/Rwj2uWepHsUQXAykKxyRoK';
 
-// Na Androidu by odkaz otevřela aplikace Claude a ta z webové stránky pustí jen galerii, ne foťák.
-// Zápis intent:// s balíčkem Chromu ho otevře v Chromu, kde foťák funguje.
+// Náhradní cesta. Na Androidu se zkusí otevřít v Chromu; když ji převezme aplikace Claude, jde v ní fotka vybrat z galerie.
 export const adresaStranky = (ua = navigator.userAgent) => (/Android/i.test(ua)
   ? `intent://${STRANKA.slice(8)}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(STRANKA)};end` : STRANKA);
 
-// Výsledek, který stránka vrátí v adrese (#jidlo=…). Null, když v adrese nic takového není.
+// Výsledek, který stránka vrátí v adrese (#jidlo=…) nebo odkaz z odpovědi Claude (#j=…). Null, když v adrese nic takového není.
 export function zAdresy(hash) {
+  if (/^#j=/.test(hash || '')) return prectiOdpoved(hash);
   const m = /^#jidlo=(.+)$/s.exec(hash || '');
   if (!m) return null;
   let text;

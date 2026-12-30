@@ -1,4 +1,5 @@
-// Databáze jídel. Hodnoty jsou na 100 g (u nápojů na 100 ml) HOTOVÉHO jídla, tak jak se jí.
+// Databáze jídel. Hodnoty jsou na 100 g (u nápojů na 100 ml) HOTOVÉHO jídla, tak jak se jí,
+// jen kategorie Suroviny na vaření je v syrovém stavu.
 // Jsou to běžné průměrné hodnoty; konkrétní výrobek nebo restaurace se může lišit.
 //
 // Sloupce: název | kcal | bílkoviny | sacharidy | cukry | volné cukry | tuky | nasycené | vláknina | sůl | porce | značky
@@ -410,6 +411,69 @@ Sekt|80|0.2|2|1.5|1.5|0|0|0|0|sklenka=100
 Svařák|95|0.1|10|9.5|9.5|0|0|0|0|hrnek=200
 Rum, vodka, slivovice|230|0|0.1|0|0|0|0|0|0|panák=40;velký panák=50
 Becherovka, likér|255|0|15|15|15|0|0|0|0|panák=40`,
+
+'Suroviny na vaření': `
+Kuřecí prsa syrová|110|23|0|0|0|1.9|0.5|0|0.15|prso=180;porce=500
+Kuřecí stehenní řízky syrové|125|19.5|0|0|0|5.2|1.4|0|0.2|kus=100;porce=500
+Kuřecí stehno s kůží syrové|190|17|0|0|0|13.5|3.8|0|0.2|kus=250
+Krůtí prsa syrová|108|24|0|0|0|1.3|0.4|0|0.15|porce=500
+Mleté maso míchané syrové|240|17.5|0|0|0|19|7.7|0|0.15|balení=500
+Mleté maso hovězí syrové|200|19|0|0|0|13.8|5.8|0|0.15|balení=500
+Vepřová kýta syrová|140|21.5|0|0|0|6|2.1|0|0.15|porce=500
+Vepřová plec syrová|190|18.5|0|0|0|12.9|4.5|0|0.15|porce=500
+Vepřová krkovice syrová|215|17.5|0|0|0|16.2|5.8|0|0.15|porce=500
+Vepřová panenka syrová|115|22|0|0|0|3|1|0|0.15|kus=400
+Vepřový bok syrový|390|13.5|0|0|0|37.3|13.5|0|0.15|porce=500
+Vepřová játra syrová|130|21|2.5|0|0|3.8|1.3|0|0.2|porce=500
+Hovězí zadní syrové|125|21.5|0|0|0|4.3|1.7|0|0.15|porce=500
+Hovězí přední nebo kližka syrová|150|20.5|0|0|0|7.6|3.1|0|0.15|porce=500
+Losos syrový|200|20|0|0|0|13.4|2.8|0|0.15|filet=150
+Treska syrová|78|17.8|0|0|0|0.7|0.1|0|0.2|filet=150
+Vejce syrové|143|12.6|0.7|0.4|0|9.9|3.1|0|0.36|kus=52
+Mouka pšeničná (hladká, polohrubá, hrubá)|350|10.5|73|0.7|0|1|0.2|3|0|lžíce=12;hrnek=150
+Mouka celozrnná|335|12.5|61|1.3|0|2.2|0.4|11|0|lžíce=12;hrnek=150
+Mouka žitná|330|8|67|1|0|1.3|0.2|9|0|lžíce=12;hrnek=150
+Krupice|350|11|72|0.8|0|1.1|0.2|3|0|lžíce=12;porce=60
+Strouhanka|355|11.5|71|3|0.5|2|0.5|4|1.3|lžíce=10;hrnek=120
+Kukuřičný škrob|350|0.3|87|0|0|0.1|0|0.5|0|lžíce=10
+Pudinkový prášek|350|0.5|86|0|0|0.2|0|0.5|0.3|sáček=40
+Rýže suchá|350|7|78|0.2|0|0.7|0.2|1.3|0|porce=65;hrnek=200
+Rýže natural suchá|352|7.5|72|0.8|0|2.7|0.6|3.4|0|porce=65
+Těstoviny suché|355|12|71|3|0|1.6|0.3|3.2|0|porce=85;balení=500
+Celozrnné těstoviny suché|345|13|63|3|0|2.5|0.5|9|0|porce=85;balení=500
+Kuskus suchý|355|12.5|70|1.5|0|1.2|0.2|4.5|0|porce=70
+Bulgur suchý|345|12|66|0.8|0|1.5|0.2|10|0|porce=65
+Pohanka suchá|345|12.5|66|1|0|2.5|0.5|5|0|porce=70
+Quinoa suchá|360|14|58|3|0|6|0.7|7|0|porce=65
+Čočka suchá|340|24.5|50|2|0|1.3|0.2|13|0|porce=75;balení=500
+Červená čočka suchá|343|24|52|2|0|1.7|0.3|10|0|porce=75
+Fazole suché|322|21.5|46|2.5|0|1.4|0.2|18|0|porce=75
+Hrách suchý|335|22|51|3.5|0|1.5|0.2|14|0|porce=75
+Cizrna suchá|355|20|48|4|0|5.5|0.6|15|0|porce=70
+Brambory syrové|78|2|16.5|0.8|0|0.1|0|2|0|kus=120;porce=1000
+Batáty syrové|84|1.6|17|4.2|0|0.1|0|3|0.1|kus=250
+Celer bulvový|35|1.5|5|2|0|0.3|0|3|0.2|kus=400;plátek=50
+Petržel kořenová|51|2|8|3|0|0.5|0.1|4|0|kus=80
+Pórek|35|1.8|5|3.5|0|0.3|0|2.5|0|kus=150
+Česnek|137|6|27|1|0|0.5|0.1|2|0|stroužek=4
+Brokolice syrová|34|2.8|3.8|1.7|0|0.4|0.1|2.6|0|kus=400
+Květák syrový|26|1.9|3|1.9|0|0.3|0.1|2|0|kus=800;půlka=400
+Cuketa syrová|18|1.2|2.2|1.9|0|0.3|0.1|1|0|kus=300
+Lilek syrový|24|1|3|2.5|0|0.2|0|3|0|kus=300
+Žampiony syrové|25|3|2|1.5|0|0.3|0.1|1|0|balení=250
+Dýně hokkaidó|40|1.2|7.5|3|0|0.2|0|1.5|0|kus=1000
+Špenát čerstvý nebo mražený|23|2.8|1|0.4|0|0.4|0.1|2.2|0.2|balení=450
+Mražená zeleninová směs|44|2.3|6.5|3|0|0.3|0.1|3|0.1|balení=350
+Citron|28|1|4|2.5|0|0.3|0|2|0|kus=100
+Rajčata krájená z konzervy|25|1.2|4|3.5|0|0.2|0|1|0.1|konzerva=400
+Rajčatová passata|33|1.5|5.5|4.5|0|0.2|0|1.4|0.2|lahev=700;půlka=350
+Rajčatový protlak|86|4|15|12|0|0.4|0.1|3.5|0.3|lžíce=20;konzerva=140
+Kokosové mléko|185|1.7|3|2.5|0|18.5|16|0.5|0.05|konzerva=400;půlka=200
+Kakao holandské|385|20|14|0.7|0|21|13|30|0|lžíce=8
+Kokos strouhaný|645|6|7|6|0|62|55|15|0|lžíce=6;hrnek=80
+Mák mletý|545|18|14|3|0|42|5|20|0|lžíce=10;balení=200
+Droždí čerstvé|106|12|9|0|0|1|0.1|7|0|kostka=42
+Sůl|0|0|0|0|0|0|0|0|100|lžička=6;špetka=1`,
 };
 
 const cislo = (t) => Number(t);
@@ -437,7 +501,9 @@ export const bezDiakritiky = (t) =>
   t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 // Hledání: všechna slova dotazu musí být v názvu; začátek názvu a začátek slova mají přednost.
-export function hledej(dotaz, seznam, limit = 40) {
+// Syrové suroviny jsou v běžném hledání níž, při skládání receptu (vareni) naopak výš.
+export const SUROVINY = 'Suroviny na vaření';
+export function hledej(dotaz, seznam, limit = 40, vareni = false) {
   const slova = bezDiakritiky(dotaz).split(/\s+/).filter(Boolean);
   if (!slova.length) return seznam.slice(0, limit);
   return seznam
@@ -446,6 +512,7 @@ export function hledej(dotaz, seznam, limit = 40) {
       if (!slova.every((s) => n.includes(s))) return null;
       let body = n.startsWith(slova[0]) ? 0 : 2;
       if (!slova.every((s) => (' ' + n).includes(' ' + s))) body += 3;
+      if (j.kategorie === SUROVINY) body += vareni ? -3 : 1.5;
       return { j, body: body + n.length / 200 };
     })
     .filter(Boolean)

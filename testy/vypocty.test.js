@@ -134,3 +134,38 @@ test('procházka: měření, stání, zhasnutý displej a skok polohy', () => {
   assert.equal(skok.m, p.m);
   assert.equal(CH.pridejPolohu(p, { lat: 49.5, lon: 16, acc: 500, t: p.fix + 5000 }), p);
 });
+test('přejedení se rozloží po malých kouscích a nikdy pod minimum', () => {
+  const p = V.plan(muz, { vaha: 90, datum: '2027-07-02' }, 95, null, D), den = (kcal) => ({ j: [{ kcal }], pohyb: [] });
+  const dny = { [V.posunDen(D, -1)]: den(p.kcal + 1200) };
+  const v = V.vyrovnani(dny, D, p, muz);
+  assert.ok(v.kcal >= 150 && v.kcal <= 200, v.kcal);
+  assert.equal(v.den, V.posunDen(D, -1));
+  assert.equal(V.vyrovnani({ [V.posunDen(D, -1)]: den(p.kcal + 100) }, D, p, muz).kcal, 0);
+  assert.equal(V.vyrovnani({ [V.posunDen(D, -8)]: den(p.kcal + 3000) }, D, p, muz).kcal, 0);
+  // splácení: když se další dny jí o ubranou část míň, dluh zmizí
+  const x = { ...dny }; let d = D, i = 0;
+  for (; i < 10; i++) { const w = V.vyrovnani(x, d, p, muz); if (!w.kcal) break; x[d] = { ...den(p.kcal - w.kcal), cil: { kcal: p.kcal - w.kcal, vyr: w.kcal } }; d = V.posunDen(d, 1); }
+  assert.ok(i >= 4 && i <= 7, i);
+  for (const kg of [48, 52, 60, 80, 120]) for (const [pr, datum] of [[zena, '2027-02-01'], [zena, '2027-12-01'], [muz, '2027-03-01'], [{ ...zena, tehotenstvi: true }, '2027-12-01']]) {
+    const q = V.plan(pr, { vaha: kg - 4, datum }, kg, null, D), w = V.vyrovnani({ [V.posunDen(D, -1)]: den(5000) }, D, q, pr);
+    assert.ok(!w.kcal || q.kcal - w.kcal >= V.minimumKcal(pr.pohlavi));
+    assert.ok(!w.kcal || q.schodek + w.kcal <= q.strop + 1);
+    if (pr.tehotenstvi) assert.equal(w.kcal, 0);
+  }
+});
+test('shrnutí týdne najde víkend, cukr a zdroj', () => {
+  const p = V.plan(muz, null, 90, null, D), z = V.ziviny(muz, 90, p.kcal), dny = {};
+  for (let i = 1; i <= 7; i++) {
+    const d = V.posunDen(D, -i), we = [0, 6].includes(new Date(d + 'T12:00').getDay());
+    dny[d] = { j: [{ ...V.soucet([]), nazev: 'Limonáda', chod: 'obed', kcal: p.kcal + (we ? 900 : 0), b: z.b, v: 30, vc: 90, n: 10, sul: 3 }], pohyb: [] };
+  }
+  const s = V.shrnutiTydne(dny, D, p, z);
+  assert.ok(s.hotovo && s.dnu === 7 && s.zlepsit.length === 2);
+  assert.match(s.zlepsit[0], /víkendu/); assert.match(s.zlepsit[1], /Limonáda/);
+  assert.equal(V.shrnutiTydne({}, D, p, z).hotovo, false);
+});
+test('poměr pasu a výšky', () => {
+  assert.equal(V.posudekPasu(85, 180).typ, 'ano');
+  assert.equal(V.posudekPasu(90, 180).cil, 89);
+  assert.match(V.posudekPasu(110, 180).text, /hodně/);
+});

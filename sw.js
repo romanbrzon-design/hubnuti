@@ -1,7 +1,7 @@
 // Díky tomuhle aplikace běží i bez signálu. Nejdřív zkusí novou verzi ze sítě, jinak vezme uloženou.
-const SKLAD = 'hubnuti-v1';
+const SKLAD = 'hubnuti-v2';
 const SOUBORY = ['./', 'index.html', 'styl.css', 'manifest.webmanifest', 'js/app.js', 'js/vypocty.js', 'js/databaze.js',
-  'js/foto.js', 'js/chuze.js', 'ikony/ikona-192.png', 'ikony/ikona-180.png', 'ikony/ikona-512.png', 'ikony/ikona-maska-512.png'];
+  'js/foto.js', 'js/chuze.js', 'js/jidelnicek.js', 'js/fotky.js', 'ikony/ikona-192.png', 'ikony/ikona-180.png', 'ikony/ikona-512.png', 'ikony/ikona-maska-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SKLAD).then((c) => c.addAll(SOUBORY.map((s) => new Request(s, { cache: 'reload' })))).then(() => self.skipWaiting()));

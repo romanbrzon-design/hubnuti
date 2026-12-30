@@ -113,15 +113,15 @@ export function klidnySchodek(profil, kg, tdee) {
 export function plan(profil, cil, kg, tuk, dnes, korekce = 1) {
   const vydej = celkovyVydej(profil, kg, tuk, dnes, korekce);
   const tdee = vydej.celkem;
-  const v = { ...vydej, kg, schodek: 0, stav: 'udrzovani', datum: null, tydne: 0 };
+  // Bezpečná mez: nejvýš 1 % váhy týdně, 30 % výdeje, 1000 kcal a nikdy pod minimum.
+  const strop = Math.max(0, Math.min(1000, 0.3 * tdee, (0.01 * kg * KCAL_NA_KG) / 7, tdee - minimumKcal(profil.pohlavi)));
+  const v = { ...vydej, kg, strop, schodek: 0, stav: 'udrzovani', datum: null, tydne: 0 };
   const zbyva = cil?.vaha ? kg - cil.vaha : 0;
 
   if (vek(profil, dnes) < 18 || profil.tehotenstvi) v.stav = 'bez-hubnuti';
   else if (cil?.vaha && zbyva <= 0.2) v.stav = 'splneno';
   else if (cil?.vaha) {
     const dni = rozdilDni(dnes, cil.datum);
-    // Bezpečná mez: nejvýš 1 % váhy týdně, 30 % výdeje, 1000 kcal a nikdy pod minimum.
-    const strop = Math.max(0, Math.min(1000, 0.3 * tdee, (0.01 * kg * KCAL_NA_KG) / 7, tdee - minimumKcal(profil.pohlavi)));
     const potreba = dni > 0 ? (zbyva * KCAL_NA_KG) / dni : Infinity;
     if (potreba <= strop) { v.schodek = potreba; v.stav = 'stiha'; v.datum = cil.datum; }
     else {
@@ -219,7 +219,7 @@ export function posudek(jidlo, g, snedeno, cile, naChod) {
 export function rady(snedeno, cile, hodina, voda) {
   const r = [];
   const zbyva = cile.kcal - snedeno.kcal;
-  if (zbyva < -50) r.push({ typ: 'pozor', text: `Dnes jsi ${f(-zbyva)} kcal nad plánem. Jeden den nic nezkazí, zítra jeď normálně podle plánu a nic nevynechávej.` });
+  if (zbyva < -50) r.push({ typ: 'pozor', text: `Dnes jsi ${f(-zbyva)} kcal nad plánem. Jeden den nic nezkazí. Zítra jez pravidelně a nic nevynechávej.` });
   if (!snedeno.kcal) return r;
   if (snedeno.vc > cile.vc) r.push({ typ: 'pozor', text: `Přidaného cukru už je dost (${Math.round(snedeno.vc)} g z nejvýš ${cile.vc} g). Sladké a slazené pití dnes už ne.` });
   if (snedeno.n > cile.n) r.push({ typ: 'pozor', text: 'Nasycených tuků už je dost. Teď radši libové maso, rybu nebo luštěniny než sýr, uzeninu a máslo.' });
@@ -285,4 +285,71 @@ export function skutecnyVydej(dny, vahy, dnes, vzorec) {
   // Oprava se bere jen z poloviny a nejvýš o 15 %, zápisy ani váha nejsou přesné.
   const korekce = omez(1 + (vydej / vzorec - 1) / 2, 0.85, 1.15);
   return { hotovo: true, prijem, vydej, zaTyden: smernice * 7, korekce: Math.round(korekce * 100) / 100 };
+}
+
+// ---------- týden ----------
+const DEN_ZAPSANY = 800;   // méně kcal znamená, že den není zapsaný celý
+const zakladDne = (x, plan) => (x.cil ? x.cil.kcal + (x.cil.vyr || 0) : plan.kcal) + bonusZaPohyb(x.pohyb);
+
+// O kolik dnes ubrat, když se v posledních 7 dnech přejedlo. Po malých kouscích: nejvýš třetina přebytku,
+// 10 % plánu a 200 kcal, nikdy pod minimum ani přes bezpečné tempo. Co se za týden nevyrovná, se odpustí.
+export function vyrovnani(dny, dnes, plan, profil) {
+  let dluh = 0, nejvic = 0, den = null;
+  for (let i = 7; i >= 1; i--) {
+    const d = posunDen(dnes, -i), x = dny[d], s = x ? soucet(x.j).kcal : 0;
+    if (s < DEN_ZAPSANY) continue;
+    const r = s - zakladDne(x, plan);
+    dluh = Math.max(0, dluh + r);
+    if (!dluh) { nejvic = 0; den = null; } else if (r > nejvic) { nejvic = r; den = d; }
+  }
+  const nic = { kcal: 0, dluh, den };
+  if (dluh < 150 || plan.stav === 'bez-hubnuti' || plan.kg <= nejnizsiVaha(profil.vyska) + 1) return nic;
+  const kolik = Math.min(dluh / 3, 0.1 * plan.kcal, 200, plan.strop - plan.schodek, plan.kcal - minimumKcal(profil.pohlavi));
+  return kolik >= 30 ? { kcal: Math.floor(kolik / 10) * 10, dluh, den } : nic;
+}
+
+// Shrnutí posledních 7 celých dnů a nejvýš tři konkrétní věci ke zlepšení, od nejdůležitější.
+export function shrnutiTydne(dny, dnes, plan, zivinyDne, kategorie = () => '') {
+  const r = [];
+  for (let i = 7; i >= 1; i--) {
+    const d = posunDen(dnes, -i), x = dny[d], s = x && soucet(x.j);
+    if (s && s.kcal >= DEN_ZAPSANY) r.push({ d, x, s, c: { ...zivinyDne, ...(x.cil || {}), kcal: zakladDne(x, plan) } });
+  }
+  if (r.length < 4) return { hotovo: false, dnu: r.length };
+  const n = r.length, pr = (k) => r.reduce((a, q) => a + q.s[k], 0) / n, pc = (k) => r.reduce((a, q) => a + q.c[k], 0) / n;
+  const vse = r.flatMap((q) => q.x.j), rozdil = pr('kcal') - pc('kcal'), pomer = pr('kcal') / pc('kcal');
+  const vikend = (q) => [0, 6].includes(new Date(q.d + 'T12:00').getDay());
+  const prumer = (a) => a.reduce((x, q) => x + q.s.kcal - q.c.kcal, 0) / (a.length || 1);
+  // Odkud dané živiny bylo za týden nejvíc.
+  const zdroj = (k) => {
+    const m = new Map();
+    for (const p of vse) if (!p.bezG) m.set(p.nazev, (m.get(p.nazev) || 0) + (p[k] || 0));
+    const [jm, h] = [...m].sort((a, b) => b[1] - a[1])[0] || [];
+    return h > 0.15 * pr(k) * n ? ` Nejvíc udělalo: ${jm}.` : '';
+  };
+  const zlepsit = [], v = prumer(r.filter(vikend)), t = prumer(r.filter((q) => !vikend(q)));
+  if (pomer < 0.8) zlepsit.push('Jíš hodně málo proti plánu. Buď něco není zapsané, nebo přidej, jinak budou ubývat svaly.');
+  if (r.some(vikend) && v > 200 && v - t > 300) zlepsit.push(`O víkendu jsi v průměru o ${f(v)} kcal nad plánem. Naplánuj si hlavní jídla předem a vyber si jedno, které si užiješ.`);
+  else if (pomer > 1.05) {
+    const den = r.reduce((a, q) => (q.s.kcal - q.c.kcal > a.s.kcal - a.c.kcal ? q : a));
+    const ch = CHODY.map((c) => ({ c, navic: den.x.j.filter((p) => p.chod === c.id).reduce((a, p) => a + p.kcal, 0) - (den.c.kcal * c.podil) / 100 })).sort((a, b) => b.navic - a.navic)[0];
+    zlepsit.push(`Nejvíc nad plánem byl ${new Date(den.d + 'T12:00').toLocaleDateString('cs-CZ', { weekday: 'long' })} (o ${f(den.s.kcal - den.c.kcal)} kcal), hlavně ${ch.c.nazev.toLowerCase()}.`);
+  }
+  const alkohol = vse.filter((p) => kategorie(p.id) === 'Alkohol').reduce((a, p) => a + p.kcal, 0);
+  if (alkohol > 0.05 * pr('kcal') * n) zlepsit.push(`Alkohol dal za týden ${f(alkohol)} kcal. Ubrat ho je nejsnazší úspora, nezasytí.`);
+  if (pr('b') < 0.85 * pc('b')) zlepsit.push(`Málo bílkovin, ${f(pr('b'))} z ${f(pc('b'))} g denně. Přidej ke každému hlavnímu jídlu maso, rybu, vejce, tvaroh nebo luštěniny.`);
+  if (pr('vc') > 1.05 * pc('vc')) zlepsit.push(`Moc přidaného cukru, ${f(pr('vc'))} g denně, nejvýš má být ${f(pc('vc'))} g.${zdroj('vc')}`);
+  if (pr('v') < 0.8 * pc('v')) zlepsit.push(`Málo vlákniny, ${f(pr('v'))} z ${f(pc('v'))} g denně. Pomůže zelenina ke každému jídlu, luštěniny a celozrnné pečivo.`);
+  if (pr('n') > 1.1 * pc('n')) zlepsit.push(`Moc nasycených tuků, ${f(pr('n'))} g denně, nejvýš má být ${f(pc('n'))} g.${zdroj('n')}`);
+  if (pr('sul') > 1.2 * pc('sul')) zlepsit.push(`Moc soli, ${f(pr('sul'))} g denně, nejvýš má být 5 g.${zdroj('sul')}`);
+  const pochvala = pomer >= 0.9 && pomer <= 1.05 ? 'Kalorie držíš podle plánu.' : pr('b') >= 0.95 * pc('b') ? 'Bílkovin máš dost.' : pr('v') >= pc('v') ? 'Vlákniny máš dost.' : n >= 6 ? 'Zapisuješ pravidelně, to je základ.' : '';
+  return { hotovo: true, dnu: n, prumer: pr('kcal'), rozdil, celkem: rozdil * n, dobre: r.filter((q) => q.s.kcal <= q.c.kcal * 1.05).length, zlepsit: zlepsit.slice(0, 3), pochvala };
+}
+
+// Poměr pasu k výšce, hranice podle NICE NG246 (platí pro BMI do 35).
+export function posudekPasu(cm, vyska) {
+  const p = Math.round((cm / vyska) * 100) / 100;
+  if (p < 0.4) return { p, typ: 'pozor', text: 'Pas je na výšku hodně malý. Dál už nehubni.' };
+  if (p < 0.5) return { p, typ: 'ano', text: 'V pořádku. Pas je menší než polovina výšky.' };
+  return { p, typ: 'pozor', cil: Math.ceil(vyska / 2) - 1, text: p < 0.6 ? 'Tuku na břiše je víc, než je zdravé.' : 'Tuku na břiše je hodně a zdraví to zatěžuje.' };
 }

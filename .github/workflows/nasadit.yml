@@ -1,0 +1,28 @@
+# Vlastní zveřejnění na GitHub Pages: zkoušky a potom soubory tak, jak jsou.
+name: Nasadit
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: nasadit
+  cancel-in-progress: true
+jobs:
+  nasadit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.web.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm test
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: web
+        uses: actions/deploy-pages@v4
